@@ -34,10 +34,31 @@ class LocalAppTests(unittest.TestCase):
         binary.chmod(0o755)
         (binary.parent / "ButcherHeroBot_RewardAutomationCore.bundle").mkdir()
 
-    def test_plain_make_still_only_sets_up_hooks_never_starts_collection(self):
-        preview = subprocess.check_output(["make", "-n"], cwd=SOURCE.parent.parent, text=True)
-        self.assertIn("install-git-hooks.sh", preview)
-        self.assertNotIn("butcher-hero.py start", preview)
+    def test_plain_make_only_prints_help_never_starts_collection(self):
+        # 373: a sima `make` a súgót mutatja (felhasználói kérés); továbbra sem
+        # indíthat gyűjtést, és semmit nem futtathat a printf/awk súgón kívül.
+        repo = SOURCE.parent.parent
+        preview = subprocess.check_output(["make", "-n"], cwd=repo, text=True)
+        self.assertEqual(preview, subprocess.check_output(["make", "-n", "help"], cwd=repo, text=True))
+        self.assertNotIn("butcher-hero.py", preview)
+        self.assertNotIn("butcher-save-edit.py", preview)
+        self.assertNotIn("install-git-hooks.sh", preview)
+        for line in preview.splitlines():
+            self.assertRegex(line, r"^(printf|awk) ")
+
+    def test_save_writers_require_explicit_count(self):
+        # 373: írási célok nem írhatnak egy alapértelmezett +1-et.
+        repo = SOURCE.parent.parent
+        for target, extra in (("save-copies", []), ("save-jar", []),
+                              ("save-field", ["FIELD=crystals.geodes_opened_count"])):
+            run = subprocess.run(["make", "-n", target, *extra], cwd=repo,
+                                 capture_output=True, text=True)
+            self.assertNotEqual(run.returncode, 0, target)
+            self.assertIn("COUNT", run.stderr)
+            self.assertNotIn("butcher-save-edit.py", run.stdout)
+        ok = subprocess.check_output(["make", "-n", "save-copies", "COUNT=+1"], cwd=repo, text=True)
+        self.assertEqual(ok.split(), ["python3", "scripts/butcher-save-edit.py",
+                                      "--item", "crystal_jar", "--copies", "+1"])
 
     def test_missing_build_refuses_without_spawning(self):
         with patch.object(app.subprocess, "Popen") as spawn:

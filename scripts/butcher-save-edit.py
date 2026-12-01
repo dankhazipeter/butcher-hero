@@ -17,7 +17,7 @@ Módok (csak olvasás, ha nincs mód megadva; írás csak a felsorolt módokkal)
     butcher-save-edit.py --jar N             # Jar-számláló N-re ('+N'/'-N' relatív)
     butcher-save-edit.py --copies N          # a --item tárgy példányszáma N-re
     butcher-save-edit.py --item gem_ring --copies +1   # pl. gem_ring +1 példány
-    butcher-save-edit.py --set-field vip.points +100   # tetszőleges szám-mező
+    butcher-save-edit.py --set-field crystals.geodes_opened_count +1   # tetszőleges szám-mező
     butcher-save-edit.py --set-field user.in_apps_bought_value_in_rewarded +100  # tört mező is
     butcher-save-edit.py --revert            # utolsó biztonsági mentés vissza
     butcher-save-edit.py --revert 20261121-074105-save-edit   # adott mentésből
@@ -345,7 +345,7 @@ class Save:
         """
         parts = [p for p in path.split(".") if p]
         if len(parts) < 2:
-            raise ValueError("az útvonal legalább szekció.mező legyen (pl. vip.points)")
+            raise ValueError("az útvonal legalább szekció.mező legyen (pl. crystals.geodes_opened_count)")
         entry = None
         for k, v, ks, ke, vs, ve in self.data_sections():
             if k == parts[0]:
@@ -848,7 +848,7 @@ if __name__ == "__main__":
         cmd_revert(rest[0] if rest else None)
     elif mode == "--set-field":
         if len(rest) != 2 or not is_number_spec(rest[1]):
-            die("--set-field után útvonal és szám kell (pl. --set-field vip.points +100)")
+            die("--set-field után útvonal és szám kell (pl. --set-field crystals.geodes_opened_count +1)")
         path_spec = rest[0]
         note = risky_note(path_spec)
         if note:

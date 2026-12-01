@@ -1,5 +1,19 @@
 # Butcher Hero — aktív projektutasítások
 
+## SIMA MAKE = SÚGÓ; KÖTELEZŐ COUNT; CSAK MAIN ÁG — 2026-12-01 (373)
+
+User kérésére a sima `make` (és `make help`) a súgót mutatja: ez FELÜLÍRJA a
+326/367-es „sima make = setup” szabályt. A súgó csak printf/awk, gyűjtést,
+mentésírást vagy hookot nem indít; `make setup` külön cél maradt, a `make test`
+magában foglalja. Az írási save-célokon a COUNT kötelező (nincs +1 alapérték),
+save-field FIELD-et, save-section SECTION-t is követel; `[ír]` jelölés a
+súgóban (save-revert is). A `vip.points` példa kikerült (a valódi vip szekció
+csak két időbélyeg); új példa: crystals.geodes_opened_count. A súgó mind a 8
+változót mutatja. Ág: a native-app fast-forwarddal a mainbe került, a
+native-app és design-refresh ág törölve — új commitok közvetlenül a mainre.
+A nem kért web-design-guidelines skill a Kukában. Nyitott: currency.balances
+pontos kulcsai a --set-field-del nem érhetők el. Részletek: docs/373.
+
 ## Smash Defense 902: bizonytalan 0 — 2026-12-01 (372)
 
 User: Smash Defense „?” lett. 636×881-es ablakon a 902 0-ja csak 0,033-mal előzte
