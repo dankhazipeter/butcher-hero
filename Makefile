@@ -16,33 +16,41 @@ COUNT   ?=
 SECRET  ?=
 # save-field pontozott útvonala (pl. crystals.geodes_opened_count)
 FIELD   ?=
-# save-section cél-szekciója (lista: make save-sections)
+# save-section/save-tree útvonala: szekció (lista: make save-sections) vagy mélyebb,
+# pl. player.items, player.items.0 (index), player.items.crystal_jar (tárgykulcs);
+# a [0] alak is jó, de zsh-ban idézőjel kell: SECTION='player.items[0]'
 SECTION ?=
-# save-section kibontási mélysége (1..4, alap 2)
+# kibontási mélység: N vagy all (save-section alap 2, save-tree alap all)
 DEPTH   ?=
+# színezés: alapból terminálban van; COLOR=1 pipe-ba is (less -R), COLOR=0 kikapcsol
+COLOR   ?=
 # save-diff/save-revert cél-mentése (alap: a legutóbbi)
 BACKUP  ?=
 
 .DEFAULT_GOAL := help
 .PHONY: help start stop status install-cli setup test test-vision \
-        save-check save-items save-sections save-section save-field \
+        save-check save-items save-sections save-section save-tree save-field \
         save-diff save-copies save-jar save-revert
 
 # Kötelező változó ellenőrzése a recept futása előtt (make -n is jelzi).
 require = $(if $(strip $($(1))),,$(error Hiányzik: $(1)=… — $(2)))
+# COLOR=1/0 → --color/--no-color (üresen: a szkript dönt, terminálban színez)
+color_flag = $(if $(filter 1,$(COLOR)),--color)$(if $(filter 0,$(COLOR)),--no-color)
 
 help: ## Ez a súgó (a sima `make` is ezt mutatja)
 	@printf "Butcher Hero parancsok — make <cél> [VÁLTOZÓ=érték …]\n\n"
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_-]+:.*## / {printf "  \033[1;36m%-14s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 	@printf "\nVáltozók (jelenlegi érték):\n"
 	@printf "  PORT=%s  ITEM=%s  COUNT=%s  SECRET=%s\n" "$(PORT)" "$(ITEM)" "$(or $(COUNT),–)" "$(if $(SECRET),adott,nincs)"
-	@printf "  FIELD=%s  SECTION=%s  DEPTH=%s  BACKUP=%s\n" "$(or $(FIELD),–)" "$(or $(SECTION),–)" "$(or $(DEPTH),2)" "$(or $(BACKUP),legutóbbi)"
+	@printf "  FIELD=%s  SECTION=%s  DEPTH=%s  BACKUP=%s  COLOR=%s\n" "$(or $(FIELD),–)" "$(or $(SECTION),–)" "$(or $(DEPTH),alap)" "$(or $(BACKUP),legutóbbi)" "$(or $(COLOR),auto)"
 	@printf "\nPéldák:\n"
 	@printf "  make start PORT=8766\n"
 	@printf "  make save-items\n"
 	@printf "  make save-copies ITEM=gem_ring COUNT=+1\n"
 	@printf "  make save-sections\n"
-	@printf "  make save-section SECTION=crystals\n"
+	@printf "  make save-section SECTION=player.items\n"
+	@printf "  make save-tree SECTION=player.items.crystal_jar\n"
+	@printf "  make save-tree SECTION=player COLOR=1 | less -R   (hosszú kimenet lapozva)\n"
 	@printf "  make save-field FIELD=crystals.geodes_opened_count COUNT=+1\n"
 	@printf "  make save-diff\n"
 	@printf "\n[ír] = a cél módosítja a mentést (előtte backup készül; vissza: make save-revert).\n"
@@ -85,9 +93,12 @@ save-items: ## A mentés összes tárgya: key, level, copies
 save-sections: ## A mentés 32 adatszekciójának listája (név, típus, darab)
 	python3 scripts/butcher-save-edit.py --sections
 
-save-section: ## Egy szekció kibontása értékekkel (SECTION=crystals [DEPTH=2])
-	$(call require,SECTION,pl. make save-section SECTION=crystals; lista: make save-sections)
-	python3 scripts/butcher-save-edit.py --section $(SECTION) $(if $(DEPTH),--depth $(DEPTH))
+save-section: ## Szekció/útvonal áttekintése, 2 szintig (SECTION=player.items [DEPTH=N|all])
+	$(call require,SECTION,pl. make save-section SECTION=player.items; lista: make save-sections)
+	python3 scripts/butcher-save-edit.py --section '$(SECTION)' $(if $(DEPTH),--depth $(DEPTH)) $(color_flag)
+
+save-tree: ## Teljes, színes fa minden mélységben ([SECTION=útvonal], alap: az egész mentés)
+	python3 scripts/butcher-save-edit.py --tree '$(SECTION)' $(if $(DEPTH),--depth $(DEPTH)) $(color_flag)
 
 save-field: ## [ír] Szám-mező (egész vagy tört) pontozott útvonalon (FIELD= COUNT=)
 	$(call require,FIELD,pl. make save-field FIELD=crystals.geodes_opened_count COUNT=+1)

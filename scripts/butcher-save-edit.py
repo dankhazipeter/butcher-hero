@@ -13,7 +13,11 @@ Módok (csak olvasás, ha nincs mód megadva; írás csak a felsorolt módokkal)
     butcher-save-edit.py --check             # állapot: hash, a --item tárgy adatai, plist
     butcher-save-edit.py --items             # a mentés összes tárgya (key, level, copies)
     butcher-save-edit.py --sections          # a mentés 32 adatszekciója
-    butcher-save-edit.py --section vip       # egy szekció kibontása (--depth 1..4)
+    butcher-save-edit.py --section vip       # egy szekció kibontása (--depth N|all, alap 2)
+    butcher-save-edit.py --section player.items        # mélyebb útvonal is
+    butcher-save-edit.py --tree player.items.crystal_jar  # teljes mélység, színezve
+    butcher-save-edit.py --tree              # a teljes mentés minden mélységben
+                                             # (--color/--no-color; alap: terminálban szín)
     butcher-save-edit.py --jar N             # Jar-számláló N-re ('+N'/'-N' relatív)
     butcher-save-edit.py --copies N          # a --item tárgy példányszáma N-re
     butcher-save-edit.py --item gem_ring --copies +1   # pl. gem_ring +1 példány
@@ -193,6 +197,24 @@ class MP:
         return fields, start, p
 
 
+_COLORS = {"key": "1;36", "label": "1;35", "str": "32", "num": "33",
+           "bool": "35", "none": "2", "meta": "2"}
+
+
+def _painter(enabled):
+    """ANSI-színező: (fajta, szöveg) → szöveg; kikapcsolva változatlan."""
+    if not enabled:
+        return lambda kind, text: text
+    return lambda kind, text: f"\033[{_COLORS[kind]}m{text}\033[0m"
+
+
+def want_color(flag):
+    """--color / --no-color, különben: terminál és nincs NO_COLOR."""
+    if flag is not None:
+        return flag
+    return sys.stdout.isatty() and not os.environ.get("NO_COLOR")
+
+
 def str_content_offset(buf, value_start):
     """Egy msgpack sztring tartalmának kezdőpozíciója (fejléc átugrása)."""
     code = buf[value_start]
@@ -261,40 +283,171 @@ class Save:
                 out.append((k, "scalar", None))
         return out
 
-    def dump_section(self, name, max_depth=2):
-        """Egy szekció olvasható kibontása (sorok listája)."""
-        lines = []
-        for k, v, ks, ke, vs, ve in self.data_sections():
-            if k == name:
-                self._fmt(v, 0, max_depth, "", lines)
-                return lines
-        raise ValueError(f"nincs '{name}' szekció (lásd --sections)")
+    # ---- Fa-nézet (368 + 374): útvonalas kibontás, tetszőleges mélység, szín ----
 
-    def _fmt(self, v, depth, max_depth, prefix, lines):
-        if isinstance(v, list) and v and isinstance(v[0], tuple) and len(v[0]) == 6:
-            if depth >= max_depth:
-                lines.append(f"{prefix}map({len(v)}) …")
-                return
+    @staticmethod
+    def _is_map(v):
+        return isinstance(v, list) and bool(v) and isinstance(v[0], tuple) and len(v[0]) == 6
+
+    @staticmethod
+    def _item_label(v):
+        """Map-elem rövid neve a 'key' mezőből (pl. player.items elemei)."""
+        if Save._is_map(v):
             for k2, v2, *_ in v:
-                if isinstance(v2, (int, float, str, bool)) or v2 is None:
-                    lines.append(f"{prefix}{k2}: {self._scalar(v2)}")
+                if k2 == "key" and isinstance(v2, str):
+                    return v2
+        return None
+
+    @staticmethod
+    def _split_path(path):
+        """'player.items[3].key' → ['player', 'items', '[3]', 'key'] (üres darab nélkül)."""
+        parts = []
+        for chunk in path.split("."):
+            while "[" in chunk:
+                head, _, rest = chunk.partition("[")
+                if head:
+                    parts.append(head)
+                idx, sep, chunk = rest.partition("]")
+                if not sep:
+                    raise ValueError(f"lezáratlan [ az útvonalban: {path!r}")
+                parts.append(f"[{idx}]")
+            if chunk:
+                parts.append(chunk)
+        return parts
+
+    def resolve_node(self, path):
+        """Útvonal → érték a data-fában. Map-kulcs tartalmazhat pontot (pl.
+        currency.balances.soul.common): a leghosszabb egyező kulcsot választja.
+        Tömbnél index ([3] vagy .3), map-elemű tömbnél a 'key' mező értéke is
+        (player.items.crystal_jar). Üres útvonal = a teljes data."""
+        value = self.data_sections()
+        parts = self._split_path(path or "")
+        walked = []
+        i = 0
+        while i < len(parts):
+            part = parts[i]
+            where = ".".join(walked) or "data"
+            if self._is_map(value):
+                found = None
+                for j in range(len(parts), i, -1):
+                    if any(p.startswith("[") for p in parts[i:j]):
+                        continue
+                    cand = ".".join(parts[i:j])
+                    for k2, v2, *_ in value:
+                        if str(k2) == cand:
+                            found = (cand, v2, j)
+                            break
+                    if found:
+                        break
+                if found is None:
+                    hint = " (lásd --sections)" if not walked else ""
+                    raise ValueError(f"nincs '{part}' a(z) {where} alatt{hint}")
+                cand, value, i = found
+                walked.append(cand)
+                continue
+            if isinstance(value, list):
+                idx = part[1:-1] if part.startswith("[") else part
+                if idx.lstrip("-").isdigit():
+                    n = int(idx)
+                    if not -len(value) <= n < len(value):
+                        raise ValueError(f"{where}: {n} index kívül esik (0..{len(value) - 1})")
+                    value = value[n][0]
+                    walked.append(f"[{n}]")
                 else:
-                    lines.append(f"{prefix}{k2}:")
-                    self._fmt(v2, depth + 1, max_depth, prefix + "  ", lines)
+                    matches = [e for e, _, _ in value if self._item_label(e) == idx]
+                    if not matches:
+                        raise ValueError(f"{where}: nincs '{idx}' kulcsú elem (és nem index)")
+                    value = matches[0]
+                    walked.append(idx)
+                i += 1
+                continue
+            raise ValueError(f"'{where}' nem bontható tovább (érték: {self._scalar(value)})")
+        return value
+
+    def dump_section(self, name, max_depth=2, color=False):
+        """Útvonal (szekció vagy mélyebb, pl. player.items) olvasható kibontása.
+        max_depth=None: teljes mélység. Sorok listája."""
+        if not name:
+            raise ValueError("útvonal kell (pl. player vagy player.items)")
+        return self.dump_path(name, max_depth, color)
+
+    def dump_path(self, path, max_depth=None, color=False):
+        value = self.resolve_node(path)
+        lines = []
+        paint = _painter(color)
+        if self._is_map(value) or isinstance(value, list):
+            self._fmt(value, 0, max_depth, "", lines, paint)
+        else:
+            lines.append(self._scalar_painted(value, paint))
+        return lines
+
+    def _summary(self, v, paint):
+        if self._is_map(v):
+            return paint("meta", f"map({len(v)}) …")
+        heads = []
+        for item, _, _ in v[:6]:
+            if isinstance(item, list):
+                heads.append(self._item_label(item) or ("map" if self._is_map(item) else f"array({len(item)})"))
+            else:
+                heads.append(self._scalar(item))
+        more = "" if len(v) <= 6 else f", … (+{len(v) - 6})"
+        return paint("meta", f"array({len(v)})") + f" [{', '.join(heads)}{more}]"
+
+    def _inline(self, v, paint):
+        """Rövid, csak skalárokat tartalmazó tömb egy sorban, csonkítás nélkül."""
+        if not isinstance(v, list) or self._is_map(v) or not v:
+            return None
+        if any(isinstance(item, list) for item, _, _ in v):
+            return None
+        plain = ", ".join(self._scalar(item) for item, _, _ in v)
+        if len(plain) > 100:
+            return None
+        return "[" + ", ".join(self._scalar_painted(item, paint) for item, _, _ in v) + "]"
+
+    def _child(self, label, v2, depth, max_depth, prefix, lines, paint):
+        """Egy map-mező vagy tömbelem sora(i); label már színezett."""
+        if not isinstance(v2, list):
+            lines.append(f"{prefix}{label}: {self._scalar_painted(v2, paint)}")
+            return
+        if not v2:
+            lines.append(f"{prefix}{label}: {paint('meta', 'üres')}")
+            return
+        inline = self._inline(v2, paint)
+        if inline is not None:
+            lines.append(f"{prefix}{label}: {inline}")
+        elif max_depth is not None and depth + 1 >= max_depth:
+            lines.append(f"{prefix}{label}: {self._summary(v2, paint)}")
+        else:
+            lines.append(f"{prefix}{label}:")
+            self._fmt(v2, depth + 1, max_depth, prefix + "  ", lines, paint)
+
+    def _fmt(self, v, depth, max_depth, prefix, lines, paint=None):
+        paint = paint or _painter(False)
+        if self._is_map(v):
+            for k2, v2, *_ in v:
+                self._child(paint("key", str(k2)), v2, depth, max_depth, prefix, lines, paint)
         elif isinstance(v, list):
             if not v:
-                lines.append(f"{prefix}array(0)")
+                lines.append(f"{prefix}{paint('meta', 'üres')}")
                 return
-            heads = []
-            for item, _, _ in v[:6]:
-                if isinstance(item, list) and item and isinstance(item[0], tuple):
-                    heads.append("map" if len(item[0]) == 6 else "elem")
-                else:
-                    heads.append(self._scalar(item))
-            more = "" if len(v) <= 6 else f", … (+{len(v) - 6})"
-            lines.append(f"{prefix}array({len(v)}) [{', '.join(heads)}{more}]")
+            for i, (item, _, _) in enumerate(v):
+                name = self._item_label(item) if isinstance(item, list) else None
+                label = paint("meta", f"[{i}]") + (f" {paint('label', name)}" if name else "")
+                self._child(label, item, depth, max_depth, prefix, lines, paint)
         else:
-            lines.append(f"{prefix}{self._scalar(v)}")
+            lines.append(f"{prefix}{self._scalar_painted(v, paint)}")
+
+    def _scalar_painted(self, v, paint):
+        text = self._scalar(v)
+        if v is None:
+            return paint("none", text)
+        if isinstance(v, bool):
+            return paint("bool", text)
+        if isinstance(v, (int, float)):
+            return paint("num", text)
+        if isinstance(v, str):
+            return paint("str", text)
+        return paint("meta", text)
 
     @staticmethod
     def _scalar(v):
@@ -658,16 +811,18 @@ def cmd_sections():
     print("\nKibontás: make save-section SECTION=<név> (vagy --section <név>)")
 
 
-def cmd_section(name, depth):
+def cmd_section(name, depth, color=None):
+    """Útvonal kibontása; depth=None → teljes mélység, name=None → teljes data."""
     path = os.path.join(DOCS, "game_data.bin")
     if not os.path.exists(path):
         die("game_data.bin nem található")
     save = Save(open(path, "rb").read())
     try:
-        lines = save.dump_section(name, max_depth=depth)
+        lines = save.dump_path(name or "", max_depth=depth, color=want_color(color))
     except ValueError as err:
         die(str(err))
-    print(f"[{name}] szekció (mélység {depth}):")
+    title = name or "teljes mentés"
+    print(f"[{title}] (mélység: {'teljes' if depth is None else depth}):")
     for line in lines:
         print(f"  {line}")
 
@@ -805,17 +960,26 @@ if __name__ == "__main__":
         args = args[:i] + args[i + 2:]
     if "--depth" in args:
         i = args.index("--depth")
-        if i + 1 >= len(args) or not args[i + 1].isdigit():
-            die("--depth után 1-4 szám kell")
-        depth = min(4, max(1, int(args[i + 1])))
+        raw = args[i + 1] if i + 1 < len(args) else ""
+        if raw in ("all", "0"):
+            depth = None
+        elif raw.isdigit():
+            depth = int(raw)
+        else:
+            die("--depth után pozitív szám vagy 'all' kell")
         args = args[:i] + args[i + 2:]
+    color = None
+    for flag, val in (("--color", True), ("--no-color", False)):
+        if flag in args:
+            color = val
+            args = [a for a in args if a != flag]
     if "--secret" in args:
         i = args.index("--secret")
         if i + 1 >= len(args):
             die("--secret után kulcs kell")
         _bsh.SECRET = args[i + 1].encode()
         args = args[:i] + args[i + 2:]
-    modes = ("--check", "--items", "--sections", "--section", "--set-field",
+    modes = ("--check", "--items", "--sections", "--section", "--tree", "--set-field",
              "--diff", "--jar", "--copies", "--revert")
     if not args or args[0] not in modes:
         print(__doc__)
@@ -836,8 +1000,13 @@ if __name__ == "__main__":
         cmd_sections()
     elif mode == "--section":
         if len(rest) != 1:
-            die("--section után pontosan egy szekciónév kell (lista: --sections)")
-        cmd_section(rest[0], depth)
+            die("--section után pontosan egy útvonal kell (pl. player vagy player.items; lista: --sections)")
+        cmd_section(rest[0], depth, color)
+    elif mode == "--tree":
+        if len(rest) > 1:
+            die("--tree legfeljebb egy útvonalat vár (alap: a teljes mentés)")
+        tree_depth = depth if "--depth" in sys.argv else None
+        cmd_section(rest[0] if rest else None, tree_depth, color)
     elif mode == "--diff":
         if len(rest) > 1:
             die("--diff legfeljebb egy mentésnevet vár (alap: legutóbbi)")

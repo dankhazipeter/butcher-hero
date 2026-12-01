@@ -2,6 +2,7 @@
 
 ## Aktuális: Free-gyűjtés és képi javítás, 2026-10-30–31
 
+- [Mentés fa-nézete: útvonalak, teljes mélység, színezés](374-mentes-fa-nezet-utvonalak-szinezes.md)
 - [Makefile: a sima make a súgó, kötelező COUNT, csak main ág](373-makefile-sugo-es-kotelezo-count.md)
 - [Smash Defense 902: a 0 bizonytalan volt](372-smash-defense-902-nulla.md)
 - [A valódi hiba: a 369-es int→float regresszió és élő-út regresszió-teszt](371-regresszio-javitas-es-elout-teszt.md)

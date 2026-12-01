@@ -1,5 +1,17 @@
 # Butcher Hero — aktív projektutasítások
 
+## MENTÉS FA-NÉZET: ÚTVONALAK, TELJES MÉLYSÉG, SZÍN — 2026-12-01 (374)
+
+User: a save-section csak `items: array(65) [map, …]`-t mutatott, a
+SECTION=player.items hibát adott. Most a --section és az új --tree (make
+save-tree) útvonalat fogad: player.items, player.items.0 / [0] (zsh-ban
+idézve), player.items.crystal_jar (tárgykulcs), pontot tartalmazó kulcs is
+(currency.balances.soul.common, leghosszabb egyezés — csak olvasásra; a
+--set-field írási útja változatlan). --depth N|all (save-tree alap teljes),
+tömbelemek [i] + tárgynév, rövid skalártömb egy sorban, ANSI-szín terminálban
+(COLOR=1 → less -R-hez is, COLOR=0/NO_COLOR ki). 6 új TreeViewTests + Makefile-
+teszt. Csak olvasás, konténer-írás nem volt. Részletek: docs/374.
+
 ## SIMA MAKE = SÚGÓ; KÖTELEZŐ COUNT; CSAK MAIN ÁG — 2026-12-01 (373)
 
 User kérésére a sima `make` (és `make help`) a súgót mutatja: ez FELÜLÍRJA a

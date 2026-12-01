@@ -56,6 +56,13 @@ class LocalAppTests(unittest.TestCase):
             self.assertNotEqual(run.returncode, 0, target)
             self.assertIn("COUNT", run.stderr)
             self.assertNotIn("butcher-save-edit.py", run.stdout)
+        # 374: a fa-nézet útvonal nélkül is fut (teljes mentés), az útvonal idézve megy át
+        tree = subprocess.check_output(["make", "-n", "save-tree", "SECTION=player.items[0]",
+                                        "COLOR=1"], cwd=repo, text=True)
+        self.assertIn("--tree 'player.items[0]'", tree)
+        self.assertIn("--color", tree)
+        self.assertIn("--tree ''", subprocess.check_output(["make", "-n", "save-tree"],
+                                                          cwd=repo, text=True))
         ok = subprocess.check_output(["make", "-n", "save-copies", "COUNT=+1"], cwd=repo, text=True)
         self.assertEqual(ok.split(), ["python3", "scripts/butcher-save-edit.py",
                                       "--item", "crystal_jar", "--copies", "+1"])

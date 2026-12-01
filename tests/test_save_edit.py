@@ -6,6 +6,7 @@ A scripts/butcher-save-edit.py (364–367) magját rögzíti: tárgyválasztás
 """
 import importlib.util
 import os
+import re
 import struct
 import unittest
 from pathlib import Path
@@ -62,8 +63,9 @@ def build_save(salt, jar_copies, gem_copies, jar_value=360, vip_points=3350,
     vip = (bytes([0x82]) + key("points") + bse.msgpack_write_int(vip_points)
            + key("level") + bse.msgpack_write_int(5))
     currency = (bytes([0x81]) + key("geode") + bse.msgpack_write_int(geode))
-    events = (bytes([0x81]) + key("currencies") +
-              bytes([0x81]) + key("red") + bse.msgpack_write_int(red_souls))
+    events = (bytes([0x82]) + key("currencies") +
+              bytes([0x81]) + key("red") + bse.msgpack_write_int(red_souls)
+              + key("soul.common") + bse.msgpack_write_int(7))   # pontos kulcs (374)
     user = (bytes([0x82]) + key("in_apps_bought_value_in_rewarded")
             + b"\xcb" + struct.pack(">d", vip_value)
             + key("f32_field") + b"\xca" + struct.pack(">f", f32))
@@ -450,6 +452,63 @@ class PatchIntGuardTests(unittest.TestCase):
             bse.patch_int(b"\x00" * 16, 0, 1, 2**33)
         with self.assertRaises(ValueError):
             bse.patch_int(b"\x00" * 16, 0, 1, -2**31 - 1)
+
+
+class TreeViewTests(unittest.TestCase):
+    """374: útvonalas, teljes mélységű, színezhető fa-nézet (csak olvasás)."""
+
+    def setUp(self):
+        self.save = bse.Save(build_save(1742030218, 2, 1, 10))
+
+    def test_resolve_paths_into_arrays_and_by_item_key(self):
+        items = self.save.resolve_node("player.items")
+        self.assertEqual(len(items), 2)
+        for path in ("player.items.gem_ring", "player.items[1]", "player.items.1",
+                     "player.items.-1"):
+            node = self.save.resolve_node(path)
+            self.assertEqual(bse.Save._item_label(node), "gem_ring", path)
+        self.assertEqual(self.save.resolve_node(
+            "player.items.crystal_jar.ability_counters.accessory_crystal_jar_ability_1"), 10)
+
+    def test_resolve_map_keys_that_contain_dots(self):
+        self.assertEqual(self.save.resolve_node("events.soul.common"), 7)
+        self.assertEqual(self.save.resolve_node("events.currencies.red"), 5)
+
+    def test_resolve_errors_are_specific(self):
+        for path, fragment in (("nincs", "nincs 'nincs'"), ("player.items.5", "index"),
+                               ("player.items.nincs_ilyen", "kulcsú elem"),
+                               ("vip.points.tovabb", "nem bontható"),
+                               ("player.items[1", "lezáratlan")):
+            with self.assertRaises(ValueError) as ctx:
+                self.save.resolve_node(path)
+            self.assertIn(fragment, str(ctx.exception), path)
+
+    def test_full_depth_tree_has_no_collapsed_nodes(self):
+        lines = self.save.dump_path("player", max_depth=None)
+        text = "\n".join(lines)
+        self.assertNotIn("…", text)
+        self.assertIn("[0] crystal_jar:", text)
+        self.assertIn("accessory_crystal_jar_ability_1: 10", text)
+        # behúzás: a tárgy mezői mélyebben állnak, mint a tömbelem sora
+        depth = {ln.strip().split(":")[0]: len(ln) - len(ln.lstrip()) for ln in lines}
+        self.assertLess(depth["[0] crystal_jar"], depth["copies"])
+
+    def test_limited_depth_collapses_and_whole_save_is_reachable(self):
+        self.assertEqual(self.save.dump_path("player", max_depth=1),
+                         ["items: array(2) [crystal_jar, gem_ring]"])
+        lines = self.save.dump_path("player", max_depth=2)
+        self.assertEqual(lines[0], "items:")
+        self.assertEqual(lines[1], "  [0] crystal_jar: map(9) …")
+        whole = "\n".join(self.save.dump_path("", max_depth=None))
+        for section in ("player:", "vip:", "currency:", "events:", "user:"):
+            self.assertIn(section, whole)
+
+    def test_colour_only_when_asked(self):
+        plain = self.save.dump_path("vip", color=False)
+        self.assertFalse(any("\033[" in ln for ln in plain))
+        painted = self.save.dump_path("vip", color=True)
+        self.assertIn("\033[1;36mpoints\033[0m: \033[33m3350\033[0m", painted)
+        self.assertEqual([re.sub(r"\033\[[0-9;]*m", "", ln) for ln in painted], plain)
 
 
 if __name__ == "__main__":
