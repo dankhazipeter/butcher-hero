@@ -28,8 +28,9 @@ nem rögzítenek képet és nem kattintanak; az alapmappájuk mostantól az app 
 az app adatain fut. Élőben ellenőrizve: `stats` 350 igazolt átvételt látott ma,
 `reconcile --dry-run --current-run` hiba nélkül futott.
 
-**Nem töröltük:** a repó `data/` mappáját (a régi gyűjtő naplói és bizonyítékképei, kb.
-16 GB), mert az felhasználói adat; törlése külön döntés. A régi harci bot (`ButcherHeroBot`)
+**A repó `data/` mappája** (a régi gyűjtő naplói és bizonyítékképei, 16 GB) a felhasználó
+külön, kifejezett jóváhagyása után („Igen, töröld”) véglegesen törölve; nem volt gitben, és
+semmi nem használta. Az app adatai (`~/Library/Application Support/Butcher Hero/`) érintetlenek. A régi harci bot (`ButcherHeroBot`)
 forrása és a `docs/runs/` felvételek történetiek, nem ehhez a rendszerhez tartoznak.
 
 Új Makefile-cél: `make app` (= `scripts/build-app.sh`). A tesztkapu (`check-rewards.sh`)

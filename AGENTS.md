@@ -14,7 +14,7 @@ becsukható fa, keresés, mezőnként kész `make -C <repo> save-field …` para
 másolással, kockázatjelzés, súgó; a repó útját a build-app.sh írja az
 Info.plistbe. A --set-field mostantól a fa útvonalát fogadja (tárgykulcs,
 index, pontos kulcs). Új: make app. A régi gyűjtő helyi adatai (repó data/,
-16 GB) megmaradtak, törlésük külön kérdés. A régebbi bejegyzések parancsai
+16 GB) a user jóváhagyásával véglegesen törölve. A régebbi bejegyzések parancsai
 (make start, start-free-rewards.sh, dashboard) TÖRTÉNETIEK. Részletek: docs/375.
 
 ## MENTÉS FA-NÉZET: ÚTVONALAK, TELJES MÉLYSÉG, SZÍN — 2026-12-01 (374)
