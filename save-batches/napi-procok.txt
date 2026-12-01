@@ -1,0 +1,10 @@
+# Napi mitikus képesség-procok nullázása (daily_procs.counts).
+# Futtatás (zárt játéknál):  make save-batch            (próba írás nélkül: make save-batch DRY=1)
+# Soronként: útvonal érték   — vagy az app Mentésfájából kimásolt teljes
+#            make … save-field FIELD=… COUNT=… sor. '#' után megjegyzés.
+# Egy futás = egy írás, egy backup; ha bármelyik sor hibás, semmi nem íródik.
+daily_procs.counts.helmet_universal_mythical_ability_1  0
+daily_procs.counts.shield_universal_mythical_ability_1  0
+daily_procs.counts.weapon_smash_mythic_ability_1        0
+daily_procs.counts.weapon_cut_mythic_ability_1          0
+daily_procs.counts.weapon_pierce_mythic_ability_1       0

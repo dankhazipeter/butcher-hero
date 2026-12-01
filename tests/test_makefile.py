@@ -55,6 +55,15 @@ class MakefileTests(unittest.TestCase):
         self.assertIn(f"--set-field '{field}' '+1'",
                       dry("save-field", f"FIELD={field}", "COUNT=+1").stdout)
 
+    def test_save_batch_defaults_and_dry_run(self):
+        # 377: csomag egy írással; DRY=1 csak próba.
+        self.assertEqual(dry("save-batch").stdout.split(),
+                         ["python3", "scripts/butcher-save-edit.py", "--batch",
+                          "'save-batches/napi-procok.txt'"])
+        self.assertIn("--dry-run", dry("save-batch", "BATCH=masik", "DRY=1").stdout)
+        self.assertIn("'save-batches/masik.txt'", dry("save-batch", "BATCH=masik").stdout)
+        self.assertTrue((REPO / "save-batches/napi-procok.txt").exists())
+
 
 if __name__ == "__main__":
     unittest.main()

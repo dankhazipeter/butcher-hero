@@ -23,6 +23,7 @@ Módok (csak olvasás, ha nincs mód megadva; írás csak a felsorolt módokkal)
     butcher-save-edit.py --item gem_ring --copies +1   # pl. gem_ring +1 példány
     butcher-save-edit.py --set-field crystals.geodes_opened_count +1   # tetszőleges szám-mező
     butcher-save-edit.py --set-field player.items.gem_ring.copies +1  # tárgy mezője kulcs szerint
+    butcher-save-edit.py --batch save-batches/napi-procok.txt [--dry-run]  # több mező, egy írás
     butcher-save-edit.py --set-field user.in_apps_bought_value_in_rewarded +100  # tört mező is
     butcher-save-edit.py --revert            # utolsó biztonsági mentés vissza
     butcher-save-edit.py --revert 20261121-074105-save-edit   # adott mentésből
@@ -670,6 +671,62 @@ def finish_save(buf):
     return bytes(out), new_hash
 
 
+def parse_batch(text):
+    """Csomagfájl sorai → [(útvonal, érték)]. Egy sor lehet 'útvonal érték', vagy az app
+    Mentésfájából kimásolt 'make … save-field FIELD=útvonal COUNT=érték'. '#' után megjegyzés."""
+    import re
+    import shlex
+    edits = []
+    for number, raw in enumerate(text.splitlines(), 1):
+        line = raw.split("#", 1)[0].strip()
+        if not line:
+            continue
+        try:
+            words = shlex.split(line)
+        except ValueError as err:
+            raise ValueError(f"{number}. sor: {err}")
+        named = dict(w.split("=", 1) for w in words if re.match(r"^(FIELD|COUNT)=", w))
+        if named:
+            if set(named) != {"FIELD", "COUNT"}:
+                raise ValueError(f"{number}. sor: FIELD= és COUNT= is kell")
+            path, spec = named["FIELD"], named["COUNT"]
+        elif len(words) == 2:
+            path, spec = words
+        else:
+            raise ValueError(f"{number}. sor: 'útvonal érték' vagy FIELD=… COUNT=… kell: {raw.strip()!r}")
+        if not path or not is_number_spec(spec):
+            raise ValueError(f"{number}. sor: érvénytelen útvonal vagy érték: {raw.strip()!r}")
+        edits.append((path, spec))
+    if not edits:
+        raise ValueError("a csomag üres")
+    paths = [p for p, _ in edits]
+    dupes = sorted({p for p in paths if paths.count(p) > 1})
+    if dupes:
+        raise ValueError(f"többször szereplő mező: {', '.join(dupes)}")
+    return edits
+
+
+def apply_field_edits(buf, edits):
+    """Több szám-mező módosítása EGY lépésben (377). Mezőnként újraolvas, mert egy
+    kódolásváltás eltolja a későbbi pozíciókat; bármely hiba esetén kivételt dob, mielőtt
+    bármit írnánk. Visszaad: (kész fájl, új hash, [(útvonal, régi, új)])."""
+    rows = []
+    for path, spec in edits:
+        value, vs, ve, _ = Save(buf).find_field_path(path)
+        new_value = resolve_value(value, spec)
+        buf = patch_value(buf, vs, ve, new_value)
+        rows.append((path, value, new_value))
+    out, new_hash = finish_save(buf)
+    final = Save(out)
+    if not final.is_valid():
+        raise ValueError("belső hiba: a patchelt fájl nem érvényes")
+    for path, _, new_value in rows:
+        got = final.find_field_path(path)[0]
+        if got != new_value or type(got) is not type(new_value):
+            raise ValueError(f"belső hiba: {path} = {got!r} a patch után, {new_value!r} helyett")
+    return out, new_hash, rows
+
+
 # ------------------------------- Konténer-műveletek -------------------------------
 
 def die(msg):
@@ -785,6 +842,44 @@ def cmd_edit(field_name, value_spec, finder, item_key):
 KÉSZ. Indítsd el a játékot, ellenőrizd, hogy {new_value}-e az érték ({value} volt),
 hagyj időt a mentésnek és szinkronnak, majd zárd be és futtasd --check-et.
 Visszaállítás: --revert""")
+
+
+def cmd_batch(batch_path, dry_run=False):
+    """Csomag: több mező egy írással, egy backuppal (377). --dry-run: csak kiírja."""
+    try:
+        edits = parse_batch(open(batch_path, encoding="utf-8").read())
+    except OSError as err:
+        die(f"a csomagfájl nem olvasható: {err}")
+    except ValueError as err:
+        die(f"{batch_path}: {err}")
+    if not dry_run:
+        preflight()
+    path = os.path.join(DOCS, "game_data.bin")
+    if not os.path.exists(path):
+        die("game_data.bin nem található")
+    buf = open(path, "rb").read()
+    if not Save(buf).is_valid():
+        die("az eredeti fájl hash-e NEM érvényes — próbáld --secret-tel")
+    for edit_path, _ in edits:
+        note = risky_note(edit_path)
+        if note:
+            print(f"FIGYELEM ({edit_path}): {note}")
+    try:
+        out, new_hash, rows = apply_field_edits(buf, edits)
+    except ValueError as err:
+        die(f"semmi nem íródott: {err}")
+    print(f"Csomag: {os.path.basename(batch_path)} — {len(rows)} mező")
+    for edit_path, old, new in rows:
+        mark = "" if old != new else "  (változatlan)"
+        print(f"  {edit_path}: {old} -> {new}{mark}")
+    if dry_run:
+        print("Próba (--dry-run): semmi nem íródott.")
+        return
+    make_backup()
+    write_save_and_align(out, new_hash)
+    print(f"""KÉSZ: egy írás, egy backup, új hash={new_hash}.
+Indítsd el a játékot, és hagyd, hogy elmentse az állapotot. Ellenőrzés: make save-diff,
+visszavonás: make save-revert.""")
 
 
 def cmd_sections():
@@ -968,7 +1063,9 @@ if __name__ == "__main__":
             die("--secret után kulcs kell")
         _bsh.SECRET = args[i + 1].encode()
         args = args[:i] + args[i + 2:]
-    modes = ("--check", "--items", "--sections", "--section", "--tree", "--set-field",
+    dry_run = "--dry-run" in args
+    args = [a for a in args if a != "--dry-run"]
+    modes = ("--check", "--items", "--sections", "--section", "--tree", "--set-field", "--batch",
              "--diff", "--jar", "--copies", "--revert")
     if not args or args[0] not in modes:
         print(__doc__)
@@ -1004,6 +1101,10 @@ if __name__ == "__main__":
         if len(rest) > 1:
             die("--revert legfeljebb egy mentésnevet vár (alap: legutóbbi)")
         cmd_revert(rest[0] if rest else None)
+    elif mode == "--batch":
+        if len(rest) != 1:
+            die("--batch után pontosan egy csomagfájl kell (pl. save-batches/napi-procok.txt)")
+        cmd_batch(rest[0], dry_run)
     elif mode == "--set-field":
         if len(rest) != 2 or not is_number_spec(rest[1]):
             die("--set-field után útvonal és szám kell (pl. --set-field crystals.geodes_opened_count +1)")

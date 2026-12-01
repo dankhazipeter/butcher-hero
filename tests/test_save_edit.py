@@ -558,5 +558,53 @@ class TreePathSetFieldTests(unittest.TestCase):
                 save.find_field_path(path)
 
 
+class BatchEditTests(unittest.TestCase):
+    """377: több mező egy írással; bármely hiba = semmi nem módosul."""
+
+    def setUp(self):
+        self.buf = build_save(1742030218, 5, 1, 10)
+
+    def test_parse_both_line_forms_comments_and_quotes(self):
+        text = """# megjegyzés
+        events.soul.common  0
+        make -C '/x y/Butcher hero' save-field FIELD=player.items.gem_ring.copies COUNT=+2  # app
+        make save-field FIELD='currency.geode' COUNT=-5
+        """
+        self.assertEqual(bse.parse_batch(text), [("events.soul.common", "0"),
+                                                 ("player.items.gem_ring.copies", "+2"),
+                                                 ("currency.geode", "-5")])
+
+    def test_parse_rejects_bad_lines_duplicates_and_empty(self):
+        for text in ("vip.points", "vip.points sok", "vip.points 1 2", "FIELD=vip.points",
+                     "vip.points 1\nvip.points 2", "# csak megjegyzés\n"):
+            with self.assertRaises(ValueError, msg=text):
+                bse.parse_batch(text)
+
+    def test_one_write_applies_all_including_encoding_change(self):
+        edits = [("events.soul.common", "350"),          # fixnum → uint16: eltolja a továbbiakat
+                 ("player.items.gem_ring.copies", "+2"),
+                 ("player.items.crystal_jar.ability_counters.accessory_crystal_jar_ability_1", "0"),
+                 ("user.in_apps_bought_value_in_rewarded", "+0.5")]
+        out, _, rows = bse.apply_field_edits(self.buf, edits)
+        final = bse.Save(out)
+        self.assertTrue(final.is_valid())
+        self.assertEqual(rows[0], ("events.soul.common", 7, 350))
+        self.assertEqual(final.find_item_int("gem_ring", "copies")[0], 3)
+        self.assertEqual(final.find_jar_counter()[0], 0)
+        got = final.find_field_path("user.in_apps_bought_value_in_rewarded")[0]
+        self.assertIsInstance(got, float)
+        self.assertEqual(got, 3350.5)
+        # érintetlen mezők
+        self.assertEqual(final.find_item_int("crystal_jar", "copies")[0], 5)
+        self.assertEqual(final.resolve_node("events.currencies.red"), 5)
+        self.assertEqual(final.find_field_path("vip.points")[0], 3350)
+
+    def test_any_bad_edit_raises_before_output(self):
+        for bad in (("vip.nincs", "0"), ("player.items.gem_ring.key", "0"),
+                    ("player.items.gem_ring.copies", "+0.5")):
+            with self.assertRaises(ValueError, msg=bad):
+                bse.apply_field_edits(self.buf, [("events.soul.common", "0"), bad])
+
+
 if __name__ == "__main__":
     unittest.main()

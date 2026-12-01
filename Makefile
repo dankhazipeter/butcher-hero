@@ -25,11 +25,15 @@ DEPTH   ?=
 COLOR   ?=
 # save-diff/save-revert cél-mentése (alap: a legutóbbi)
 BACKUP  ?=
+# save-batch csomagja: a save-batches/<BATCH>.txt fájl (soronként: útvonal érték)
+BATCH   ?= napi-procok
+# DRY=1: a save-batch csak kiírja, mi változna (nem ír, a játék futhat)
+DRY     ?=
 
 .DEFAULT_GOAL := help
 .PHONY: help app setup test test-vision \
         save-check save-items save-sections save-section save-tree save-field \
-        save-diff save-copies save-jar save-revert
+        save-diff save-copies save-jar save-batch save-revert
 
 # Kötelező változó ellenőrzése a recept futása előtt (make -n is jelzi).
 require = $(if $(strip $($(1))),,$(error Hiányzik: $(1)=… — $(2)))
@@ -42,6 +46,7 @@ help: ## Ez a súgó (a sima `make` is ezt mutatja)
 	@printf "\nVáltozók (jelenlegi érték):\n"
 	@printf "  ITEM=%s  COUNT=%s  SECRET=%s\n" "$(ITEM)" "$(or $(COUNT),–)" "$(if $(SECRET),adott,nincs)"
 	@printf "  FIELD=%s  SECTION=%s  DEPTH=%s  BACKUP=%s  COLOR=%s\n" "$(or $(FIELD),–)" "$(or $(SECTION),–)" "$(or $(DEPTH),alap)" "$(or $(BACKUP),legutóbbi)" "$(or $(COLOR),auto)"
+	@printf "  BATCH=%s  DRY=%s   (csomagok: %s)\n" "$(BATCH)" "$(or $(DRY),–)" "$(notdir $(basename $(wildcard save-batches/*.txt)))"
 	@printf "\nPéldák:\n"
 	@printf "  make app\n"
 	@printf "  make save-items\n"
@@ -52,6 +57,7 @@ help: ## Ez a súgó (a sima `make` is ezt mutatja)
 	@printf "  make save-tree SECTION=player COLOR=1 | less -R   (hosszú kimenet lapozva)\n"
 	@printf "  make save-field FIELD=crystals.geodes_opened_count COUNT=+1\n"
 	@printf "  make save-field FIELD=player.items.gem_ring.copies COUNT=+1\n"
+	@printf "  make save-batch DRY=1   (próba), majd: make save-batch\n"
 	@printf "  make save-diff\n"
 	@printf "\n[ír] = a cél módosítja a mentést (előtte backup készül; vissza: make save-revert).\n"
 	@printf "A save-* parancsokhoz Teljes lemezhozzáférésű terminál kell, a játék legyen zárva.\n"
@@ -107,6 +113,9 @@ save-copies: ## [ír] Az ITEM tárgy példányszáma COUNT-ra (N / +N / -N)
 save-jar: ## [ír] Crystal Jar lélekszámláló COUNT-ra (N / +N / -N)
 	$(call require,COUNT,az új számláló: N vagy +N/-N (pl. COUNT=+1))
 	python3 scripts/butcher-save-edit.py --jar $(COUNT) $(if $(SECRET),--secret $(SECRET))
+
+save-batch: ## [ír] Több mező egy írással: save-batches/<BATCH>.txt (alap: napi-procok; DRY=1 próba)
+	python3 scripts/butcher-save-edit.py --batch 'save-batches/$(BATCH).txt' $(if $(filter 1,$(DRY)),--dry-run) $(if $(SECRET),--secret $(SECRET))
 
 save-revert: ## [ír] Mentés visszaállítása backupból (BACKUP=név, alap: a legutóbbi)
 	python3 scripts/butcher-save-edit.py --revert $(BACKUP)

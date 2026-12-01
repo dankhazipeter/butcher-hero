@@ -1,5 +1,14 @@
 # Butcher Hero — aktív projektutasítások
 
+## MENTÉSCSOMAG: TÖBB MEZŐ EGY ÍRÁSSAL (make save-batch) — 2026-12-01 (377)
+
+User-kérés: rendszeres save-field-ek egy parancs alá. save-batches/<BATCH>.txt
+(soronként `útvonal érték` vagy az appból másolt `make … save-field FIELD=…
+COUNT=…`), első: napi-procok (5 daily_procs.counts mitikus proc → 0).
+`make save-batch [BATCH=név] [DRY=1]`; --batch egy backup + egy írás +
+egy hash, bármely hibás sor → semmi nem íródik. Bővítés: a fájlba új sor.
+Csak DRY=1 próba futott élesen (írás nem). Részletek: docs/377.
+
 ## MENTÉSFA: AUTOMATIKUS FRISSÍTÉS + ÁLLAPOT-ÖSSZEVETÉS — 2026-12-01 (376)
 
 A játék pár másodpercenként menti a game_data.bin-t. A Mentésfa „Automatikus

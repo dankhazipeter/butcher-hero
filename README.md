@@ -40,6 +40,8 @@ mentését (hash-újraszámolás, automatikus backup, visszavonás). A Makefile-
 ```sh
 make save-tree SECTION=player.items.crystal_jar          # fa, minden mélység, színesen
 make save-field FIELD=player.items.gem_ring.copies COUNT=+1   # bármely szám-mező
+make save-batch DRY=1                                    # csomag próba (save-batches/napi-procok.txt)
+make save-batch                                          # csomag: több mező egy írással
 make save-diff                                           # mi változott a backuphoz képest
 make save-revert                                         # visszavonás a legutóbbi backupból
 ```
