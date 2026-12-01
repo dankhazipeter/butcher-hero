@@ -11,10 +11,6 @@ struct OverviewView:View {
                 StatusBand(model:model,stats:stats)
                 VStack(alignment:.leading,spacing:30) {
                     if !model.accessibilityGranted || !model.screenCaptureGranted {PermissionNotice(model:model)}
-                    if model.legacyRunning {
-                        Notice(icon:"exclamationmark.triangle.fill",tone:.warn,
-                               text:L("A régi parancssoros gyűjtő (ButcherHeroAutomation) még fut. Amíg fut, ez az app nem kattint.","The old command-line collector (ButcherHeroAutomation) is still running. This app won't click while it runs."))
-                    }
                     if stats.range == .custom {CustomRange(stats:stats)}
                     VStack(alignment:.leading,spacing:14) {
                         SectionTitle(title:L("Mit fogtunk","What we caught"),note:L("\(stats.summary.confirmed) igazolt átvétel típusonként","\(stats.summary.confirmed) confirmed claims by kind"),

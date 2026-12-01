@@ -511,5 +511,52 @@ class TreeViewTests(unittest.TestCase):
         self.assertEqual([re.sub(r"\033\[[0-9;]*m", "", ln) for ln in painted], plain)
 
 
+class TreePathSetFieldTests(unittest.TestCase):
+    """375: a --set-field a fa-nézet bármely szám-útvonalára ír (az app súgója ezt adja).
+    Élő út (resolve_value -> patch_value -> finish_save), típus- és mellékhatás-ellenőrzéssel."""
+
+    def setUp(self):
+        self.buf = build_save(1742030218, 5, 1, 10)
+
+    def edit(self, path, spec):
+        save = bse.Save(self.buf)
+        value, vs, ve, _ = save.find_field_path(path)
+        new_value = bse.resolve_value(value, spec)
+        out, _ = bse.finish_save(bse.patch_value(self.buf, vs, ve, new_value))
+        final = bse.Save(out)
+        self.assertTrue(final.is_valid(), path)
+        return final, new_value
+
+    def test_item_key_index_and_bracket_paths_hit_the_same_field(self):
+        for path in ("player.items.gem_ring.copies", "player.items.1.copies",
+                     "player.items[1].copies"):
+            final, new_value = self.edit(path, "+3")
+            self.assertIsInstance(new_value, int)
+            self.assertEqual(final.find_item_int("gem_ring", "copies")[0], 4, path)
+            self.assertEqual(final.find_item_int("crystal_jar", "copies")[0], 5, path)
+            self.assertEqual(final.find_jar_counter()[0], 10, path)
+
+    def test_nested_counter_and_dotted_key(self):
+        final, _ = self.edit(
+            "player.items.crystal_jar.ability_counters.accessory_crystal_jar_ability_1", "+5")
+        self.assertEqual(final.find_jar_counter()[0], 15)
+        final, _ = self.edit("events.soul.common", "350")         # kódolásváltás fixnum→uint16
+        self.assertEqual(final.resolve_node("events.soul.common"), 350)
+        self.assertEqual(final.resolve_node("events.currencies.red"), 5)
+
+    def test_float_field_keeps_float_and_other_fields(self):
+        final, new_value = self.edit("player.items.gem_ring.accessory_experience", "+0.5")
+        self.assertIsInstance(new_value, float)
+        self.assertEqual(final.resolve_node("player.items.gem_ring.accessory_experience"), 7500.5)
+        self.assertEqual(final.resolve_node("player.items.crystal_jar.accessory_experience"), 7500.0)
+
+    def test_non_numeric_targets_are_rejected_before_writing(self):
+        save = bse.Save(self.buf)
+        for path in ("player.items.gem_ring.key", "player.items.gem_ring.evolved",
+                     "player.items.gem_ring", "player.items", "vip"):
+            with self.assertRaises(ValueError, msg=path):
+                save.find_field_path(path)
+
+
 if __name__ == "__main__":
     unittest.main()

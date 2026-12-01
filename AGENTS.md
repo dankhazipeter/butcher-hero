@@ -1,5 +1,22 @@
 # Butcher Hero — aktív projektutasítások
 
+## CSAK AZ APP A GYŰJTŐ; RÉGI RENDSZER TÖRÖLVE; MENTÉSFA AZ APPBAN — 2026-12-01 (375)
+
+User: a Butcher Hero Autoplayer appot használja, a régi `make start`-os
+rendszer nem kell. Törölve: launcher (butcher-hero.py, make start/stop/status/
+install-cli, ~/.local/bin/butcher-hero symlink), supervisor, start/stop/
+dashboard szkriptek, webes dashboard (8765) + Node-tesztek + CI Node, CLI
+watch-free/probe-background-free/game-status/snapshot, geode-próba, app
+„régi gyűjtő fut” figyelmeztetése. A ButcherHeroAutomation offline eszköz
+maradt (reconcile/stats/crystal-results/inspect*), alapmappája az appé. Új
+app-oldal: **Mentésfa** — saját csak-olvasó MessagePack-olvasó, kinyitható/
+becsukható fa, keresés, mezőnként kész `make -C <repo> save-field …` parancs
+másolással, kockázatjelzés, súgó; a repó útját a build-app.sh írja az
+Info.plistbe. A --set-field mostantól a fa útvonalát fogadja (tárgykulcs,
+index, pontos kulcs). Új: make app. A régi gyűjtő helyi adatai (repó data/,
+16 GB) megmaradtak, törlésük külön kérdés. A régebbi bejegyzések parancsai
+(make start, start-free-rewards.sh, dashboard) TÖRTÉNETIEK. Részletek: docs/375.
+
 ## MENTÉS FA-NÉZET: ÚTVONALAK, TELJES MÉLYSÉG, SZÍN — 2026-12-01 (374)
 
 User: a save-section csak `items: array(65) [map, …]`-t mutatott, a
@@ -961,405 +978,71 @@ statisztika nem vezérel vagy figyel játékablakot. Naplók/képek/kód megmara
 Folytatáskor friss játékállapotból indulunk; a313-as runtimePID-k történetiek.
 Nyitott: külön PierceDamage-összegnil eset a06-os doksiban. Részletek314.
 
-## Setup and usage — for users, contributors and their AI assistants (315)
+## Setup and usage — the Butcher Hero Autoplayer app (375; replaces 315)
 
-This is the complete current setup guide. The dated STOP above is the
-maintainer's local session state, not a reason to modify someone else's
-checkout. On **any** machine, reading these instructions or asking for setup
-does not authorize screen capture, game input, purchases or starting a bot.
-Explain the steps first and start collection only when that user asks.
-Never reuse historical PIDs or launch the legacy `ButcherHeroBot` executable.
+This is the complete current setup guide. Reading it or asking for setup does
+**not** authorize screen capture, game input, purchases or save edits on any
+machine: explain first, act only when that user asks. The dated STOP/start
+entries above are the maintainer's history, not instructions for another checkout.
 
-### What this tool does
+### What exists
 
-- Runs locally on **macOS**, against the **iPad version of Butcher Hero
-  installed and running on the Mac**. This is not an iPad-side app, a cloud
-  service, iPad mirroring driver, Windows build or autonomous combat bot.
-- Checks approximately once per second for the left event **FREE** stat
-  reward, clicks it when safe, and confirms collection only after its card
-  is absent on two subsequent game-HUD frames. It logs the displayed type
-  and amount; this is not an independently measured character-stat increase.
-- Opens geodes when the right-hand blue crystal icon has its red dot:
-  inventory → active gold x1 Open → repeated, visually checked strikes →
-  Continue → inventory's red X → HUD. No selling, upgrading or equipping.
-  The dot requires a connected round red centre with a white ring; red and
-  white confetti elsewhere are not enough. A known empty/unreadable-Open
-  inventory opened by our own transaction is closed without claiming a
-  reward. A timed-out owned empty inventory has one bounded cleanup only;
-  unknown/manual panels never get a generic close click. See docs/322.
-- Dismisses the demonstrated expired **Diamond League** screens: **NO,
-  THANKS** on the timed-out offer, then **CONTINUE** on its EVENT ENDS
-  summary. Paid extension offers and unrelated Continue buttons are not
-  targets. The summary can also be handled after a manual No Thanks.
-- Supplies a local, automatically refreshing **HU/EN statistics dashboard**
-  for FREE rewards. Crystal transactions have a separate journal and images;
-  crystal stats are not added to FREE-reward totals.
-- Uses local image matching and Tesseract, not a hosted AI API. The collector
-  needs no AI API key. An AI assistant can help explain/install/develop it,
-  but is not required for each runtime image check.
+- **Butcher Hero Autoplayer.app** (`Sources/ButcherHeroApp`) is the only
+  collector: FREE rewards (needs the in-game No Ads purchase, per the
+  maintainer), geode opening (red dot → inventory → x1 → strikes → Continue →
+  close), the demonstrated expired Diamond League screens (NO, THANKS →
+  CONTINUE; never paid offers), background clicks without moving the real
+  mouse, statistics, a crystal log, diagnostics and a read-only **Save tree**
+  page with a ready Terminal command per number field.
+- Recognition: `RewardAutomationCore` (local image matching + Tesseract, no
+  hosted AI). Journals: `~/Library/Application Support/Butcher Hero/`
+  (`free-rewards/`, `crystal-rewards/`, `event-dismissals/`, evidence 1 day).
+- `ButcherHeroAutomation` is now an **offline** tool for those journals:
+  `reconcile` (353), `stats`, `crystal-results`, `inspect*`, `badge-signature`.
+  It never captures or clicks; its default folder is the app's.
+- `scripts/butcher-save-edit.py` (+ `butcher-save-hash.py`): save inspection
+  and explicit, backed-up edits; see 361–375 and `make`.
+- Removed in 375: `make start/stop/status/install-cli`, `scripts/butcher-hero.py`,
+  the supervisor/start/stop/dashboard scripts, the web dashboard (port 8765),
+  `watch-free`, `probe-background-free`, `game-status`, `snapshot` and the
+  geode click probe. The legacy `ButcherHeroBot` combat bot stays PAUSED/historical.
 
-**No Ads:** the maintainer reports that the game's FREE tasks appear only
-after purchasing the in-game **No Ads** item. Without that purchase those
-tasks do not appear, so the FREE branch has nothing to click; geode opening
-can still run in the same watcher. There is no separate crystal-only flag
-and no purchase-receipt detector: actions are gated by the actual visible UI.
-Do not purchase No Ads for the user, start an ad or bypass a purchase. A
-missing FREE task without No Ads is expected, not an installation failure.
-The No Ads rule is a game-behaviour statement supplied by the maintainer;
-it was not retested by removing a purchase from this account.
+### Requirements, build, install
 
-### 1. Requirements and installation
-
-Use an **Apple silicon Mac capable of running the game's iPad app** and
-macOS **14+**. Current CI runs on macOS 15. Other systems/game layouts are
-not claimed to be supported. Required tools:
-
-- Git, Make and Swift **5.9+** with a compatible macOS SDK (Xcode Command
-  Line Tools or Xcode). If absent, install Apple's tools with
-  `xcode-select --install` and complete any interactive installation first.
-- Python **3.10+** for the supervisor and dashboard.
-- Tesseract **5** with its **English (`eng`) model** for local OCR.
-- Node.js **18+** for development/tests, not for the running dashboard.
-
-With Homebrew already installed, dependencies can be installed using:
+Apple silicon Mac that runs the game's iPad app, macOS 14+, Xcode Command Line
+Tools (Swift 5.9+), Python 3.10+, Tesseract 5 with the `eng` model
+(`brew install tesseract`). Do not install tools silently; explain and let the
+user approve. From the repository root:
 
 ```sh
-brew install python node tesseract
+make setup     # once per clone: mandatory pre-commit/pre-push test hooks
+make test      # offline gate: builds app + CLI, recognition corpus, save-editor tests
+make app       # scripts/build-app.sh → ~/Applications/Butcher Hero Autoplayer.app
 ```
 
-Do not run an unreviewed remote installer or change the user's system/tool
-configuration silently. If Homebrew or Apple tools are missing, explain that
-prerequisite and let the user approve/complete the installation. Check tools:
+`make app` replaces the installed bundle; quit and reopen the app afterwards
+(collecting resumes automatically if it was on). Keep restarts short and confirm
+a fresh claim or "last looked" time afterwards (collection is the priority).
+Grant Accessibility and Screen Recording once (System Settings › Privacy &
+Security); an Apple Development signature keeps them across rebuilds. The Save
+tree page may need Full Disk Access to read the game's container.
 
-```sh
-git --version
-swift --version
-python3 --version
-node --version
-tesseract --version
-tesseract --list-langs
-```
+### Using it
 
-`eng` must be listed. Install/repair that model if missing; do not weaken OCR
-checks to compensate. All following commands run from the repository root.
-For a new checkout (do not clone over an existing project):
+Collecting is the toolbar switch (⌘R). The game must be running on this Mac,
+unminimized, in English. Unknown modals, ads and purchases are never clicked.
+Save edits: quit the game, run the command shown on the Save tree page (or
+`make save-field FIELD=<path> COUNT=<N|+N|-N>`) in a Terminal with Full Disk
+Access, check with `make save-diff`, undo with `make save-revert`, then let the
+game save and upload. Only numbers are writable; risky fields are flagged.
 
-```sh
-git clone https://github.com/dankhazipeter/butcher-hero.git
-cd butcher-hero
-make setup
-make test
-swift build -c release --product ButcherHeroAutomation
-```
+### Contributing
 
-`make setup` installs this clone's mandatory pre-commit/pre-push test hooks.
-It deliberately refuses to overwrite a different existing hook setup;
-integrate those hooks rather than bypassing them. `make test` is offline:
-it uses saved fixtures, does not need the game and never sends game input.
-It also enables the hooks. Keep the generated release binary **and its Swift
-resource bundle** together in `.build/release/`; copying only the executable
-to another machine is not a supported installation method. There is no
-versioned downloadable app/release yet; this is a source checkout.
-
-### 2. Permissions and game preparation
-
-The user must grant macOS **Screen Recording** (the setting's name varies
-by macOS version) and **Accessibility** access to the terminal/app/runner
-macOS identifies as requesting capture/input. Find these under System
-Settings → Privacy & Security. Permissions cannot be bypassed by the AI.
-If macOS requests relaunching the host, do so with the user's approval.
-
-The user should launch the iPad game on the Mac, reach the normal gameplay
-HUD, and leave the portrait game window visible and unminimized. Avoid
-covering it, leaving menus open, changing its aspect ratio or locking/sleeping
-the Mac during unattended collection. Screenshots are window-relative and
-clicks re-read the window geometry, but arbitrary new layouts/resolutions
-have not all been validated. Moving a window is not a promise of support
-for hidden/minimized windows or every resize.
-For multiple monitors,321 validates Quartz global logical points against
-the fresh window and active displays, including negative monitor origins
-and1x/2x backing scales. Before mouse-down it verifies the actual cursor
-position and that the window has not moved. It waits with no active display.
-This is guarded input, not yet a claim of live verification on every monitor.
-`input_geometry` journal records show the target/cursor/window coordinates;
-they are diagnostics, never extra rewards. See docs/321.
-Recognition currently uses the game's English labels (FREE, CRYSTAL STATS,
-TAP TO OPEN GEODE, NO THANKS, EVENT ENDS, CONTINUE); keep that game UI available. The dashboard's
-HU/EN selector changes only the dashboard, not the supported game labels.
-
-The current input path briefly activates the game and moves/restores the
-cursor and focus; **it is not a completely non-intrusive background input
-solution**. A held mouse button or a recent drag defers automatic clicks;
-after release, the next fresh check can retry. An AI doing documentation or
-offline tests must not capture the current screen to "check" a stopped game.
-
-### 3. Starting, resuming and stopping
-
-**Recommended: one foreground command for both services.** After the
-requirements, release build and permissions above are ready, and only when
-you intend to enable collection, run in your own Terminal at the repo root:
-
-```sh
-make start
-```
-
-This starts the dashboard, checks its local HTTP health, then starts the
-existing Free/geode/event collector supervisor. It keeps their output in
-this Terminal and reports collector progress every 10 seconds. Open the
-printed URL (`http://127.0.0.1:8765/` by default); the launcher does not open
-or focus a browser or launch the game. Keep the Terminal running. Ctrl+C
-stops **both** services and the owned worker; closing the Terminal normally
-requests the same cleanup via SIGHUP. There is no login/startup service,
-sleep prevention or guaranteed survival of SIGKILL/system shutdown.
-From another terminal in this checkout, use `make status` or `make stop`.
-The latter also works for this combined launcher started by an AI during
-development, after checking the current runner's identity. It never stops
-an unrelated server or separately started legacy service.
-
-`make start` **continues the existing logical statistics run** by default
-(`--resume-run`). For a deliberately new logical run, use
-`python3 scripts/butcher-hero.py start --new-run`; existing history is not
-deleted. Alternative port: `make start PORT=8766`.
-No automatic build/install happens during start: missing dependencies or
-binary/resources produce instructions instead of overwriting a live build.
-An already-running collector or occupied port is an error, not permission
-to take it over. Stop the original service in its own terminal first.
-If either managed service exits, the launcher prints an error, shuts down
-its other service and exits rather than leaving a silent partial setup.
-
-**Optional short command from any directory:** run once in this checkout:
-
-```sh
-make install-cli
-```
-
-This creates only a symlink `~/.local/bin/butcher-hero` to this checkout's
-`scripts/butcher-hero.py`; an unrelated existing command is never replaced.
-It does not install the game or enable collection. If that folder is on
-your PATH, use these from any directory:
-
-```sh
-butcher-hero start
-butcher-hero status
-butcher-hero stop
-```
-
-Otherwise `~/.local/bin/butcher-hero start` works directly; the installer
-also prints an optional PATH command for the current Terminal. No shell
-startup file is edited. `butcher-hero start --port 8766` selects another
-port. Paths are tied to this clone, not the caller's current directory;
-keep that clone and its release executable/resource bundle in place.
-Without installing anything, an absolute path works from any directory:
-`python3 /absolute/path/to/checkout/scripts/butcher-hero.py start` (quote
-paths containing spaces). Likewise `make -C /absolute/path/to/checkout start`.
-
-The native Terminal may need its own macOS Screen Recording/Accessibility
-permission even if the AI runner already has it. Check for a **fresh
-successful screen check and actual collection**, not just the runner's PID.
-Stopped/absent game and capture errors are not reported as successful
-collection. Journals stay in this checkout's existing data directories;
-the launcher adds only `data/local-app/state.json` and `runner.lock`.
-
-**Advanced: collector-only / dashboard-only development entry points.**
-Do not mix these with an active combined launcher. The older scripts below
-remain supported; they do not manage each other's services.
-
-Only after explicit permission to start, leave this command running in a
-terminal (or a persistent foreground AI execution session):
-
-```sh
-./scripts/start-free-rewards.sh
-```
-
-Despite the historical filename, it starts **both** current automations in
-one worker, under one supervisor. Do not start a second watcher. The lock
-rejects another live worker. Do not detach it from a short-lived execution
-session with `nohup` and assume it survived; the verified deployment method
-keeps the supervisor attached to a foreground session. The maintainer has
-observed AI execution sessions disappearing; for unattended use, prefer
-the user's own Terminal with the combined launcher above.
-
-To continue the existing logical statistics run after a technical restart:
-
-```sh
-./scripts/start-free-rewards.sh --resume-run
-```
-
-Without `--resume-run`, starting a watcher begins a new logical run in the
-journal (previous data is preserved). Do not reset/delete logs to fix a
-display. The supervisor restarts only its own crashed/stalled worker; it
-does not launch the game. A manual STOP must stop the supervisor as well:
-
-```sh
-./scripts/stop-free-rewards.sh
-```
-
-Alternatively Ctrl+C in the supervisor's terminal requests a complete stop.
-Verify `running: false` in both `data/free-rewards/state.json` and
-`data/free-rewards/supervisor.json`, and verify the identified worker and
-supervisor exited. Do not kill arbitrary Python/game processes. No automatic
-evening resume or scheduling is implied by "we'll continue later".
-
-An optional **live, capture-only** test, with separate user approval, is:
-
-```sh
-.build/release/ButcherHeroAutomation watch-free --dry-run --seconds 15 --resume-run
-```
-
-It observes but never clicks; it still writes local journal/diagnostic data
-and needs screen-capture permission. It is NOT an offline test and must not
-be run while another watcher is active or while the user requested STOP.
-
-### 4. Dashboard, logs and inspecting results
-
-In a **second** terminal at the repository root:
-
-```sh
-./scripts/start-reward-dashboard.sh
-```
-
-Open `http://127.0.0.1:8765/`. If that port is occupied, use
-`./scripts/start-reward-dashboard.sh --port 8766` and open that port instead;
-do not kill an unrelated server. Ctrl+C in this terminal stops only the
-dashboard. Reward journals remain read-only and the server is bound to loopback.
-It checks native game process/window metadata without capturing screenshots.
-The only game-control action is the explicit **Launch game** button: it
-opens the fixed installed Butcher Hero app only when it is not running.
-It never starts the collector, resets statistics, installs the game or
-automatically opens it. Stopping collection does not require closing the dashboard.
-Do not expose it publicly without a separate security review.
-
-The page supports HU/EN, period/run filters, per-stat growth, a shared chart
-of **collection counts**, and recent reward rows. It reads the journal
-automatically; the status indicator distinguishes a fresh live worker,
-mouse-related waiting, stopped/stale state and an unreachable backend.
-Dates use the browser's current IANA time zone, rechecked during polling,
-not a fixed Romanian zone or the chosen UI language. The page sends that
-zone to the API so Today starts at the same local midnight and custom
-datetime-local inputs are interpreted consistently. API requests without
-`timezone` default to UTC; explicit-offset timestamps retain their instant.
-Invalid time zones and nonexistent spring-DST custom times are rejected.
-The eight game stat names stay in English even on the Hungarian page,
-matching the game; surrounding explanations and number formats still switch.
-The small info button next to the time-range buttons explains their meaning
-in a keyboard-accessible dialog. Inside that dialog, **Start new session**
-asks for confirmation and saves a separate statistics boundary without
-stopping collection or changing the reward journal. Only **Current run**
-starts over; Today, Last hour, 24 hours, All time and custom ranges preserve
-their existing data. It then selects Current run. The effective start is
-the later of the latest `watcher_started` and this saved manual boundary,
-not a single process or calendar day. `--resume-run`, server restarts and
-page reloads preserve it; a new non-resumed collector launch starts a new
-view too. Rewards belong to a range by click time, not confirmation time.
-Merely refreshing or selecting a range never resets anything. See docs/331.
-A process PID alone is not proof of successful collection.
-Game status is separate: not running, not installed, running with no usable
-visible window, running, or unknown. An unavailable/stale probe is not proof
-that the game stopped. Launch appears only for a known installed, stopped
-game. An accepted launch request is not displayed as running until the next
-native check confirms it. Window metadata does not prove the game is
-unobscured or screen capture works; read the collector indicator too.
-Updating from an older version requires rebuilding the native helper and
-restarting the dashboard; the UI needs one reload. See docs/320.
-
-Local files (not committed to Git):
-
-- `data/free-rewards/events.jsonl`: append-only FREE attempts/confirmations.
-- `data/free-rewards/evidence/`: original before/validated/after screenshots.
-- `data/free-rewards/state.json`: worker status and crystal phase.
-- `data/free-rewards/stat-session.json`: dashboard-only manual statistics
-  boundary, written only after explicit confirmation; never reward data.
-- `data/free-rewards/supervisor.json` and `supervisor-events.jsonl`: supervision.
-- `data/crystal-rewards/events.jsonl` and `evidence/`: crystal flow and images.
-- Native app: `~/Library/Application Support/Butcher Hero/crystal-rewards/results.jsonl`:
-  one line per opened crystal (tile colour/rarity, crystal colour, level, stat, amount;
-  unread parts stay null). `ButcherHeroAutomation crystal-results` builds it offline.
-- `data/event-dismissals/events.jsonl` and `evidence/`: known event-popup
-  dismissal attempts and HUD-return verification, never FREE reward totals.
-
-An offline CLI summary is available without starting capture or input:
-
-```sh
-.build/release/ButcherHeroAutomation stats --from 2026-10-31T00:00:00+02:00 --to 2026-11-01T00:00:00+02:00
-```
-
-Use explicit time-zone offsets matching the desired period. Journal times
-are UTC; the dashboard formats them for its browser/user locale. Amounts
-are the rounded values shown by the game (18.1K ≈ 18100), not exact hidden
-internal stats. Unknown amounts stay unknown; they must not become invented
-zeros or values copied from another reward. Pending/failed attempts are not
-confirmed rewards, and manual collections are not attributed to the bot.
-
-### 5. Troubleshooting and updating
-
-- Missing binary: run the release build above. Build errors: check Swift/SDK
-  and macOS versions; do not start the legacy bot as a fallback.
-- Missing window: the watcher waits; check that the game is open on this
-  Mac and unminimized. It does not launch the game automatically.
-- No input: check Accessibility, mouse-release waiting and the last successful
-  frame time. Missing/denied Screen Recording is not solved by relaxing
-  recognition thresholds. Relaunch a permission-granted runner if required.
-- No FREE tasks without No Ads: expected according to the maintainer. Geode
-  availability is independent; it waits for an actual red-dot notification.
-- Unexpected modal, layout or blocked crystal flow: stop, preserve evidence,
-  inspect it and add a reviewed regression fixture. Do not click unknown
-  buttons, ads or purchase confirmations. The bounded crystal flow can block;
-  `--recover-crystal` is an **operator-only** recovery for a recent unfinished
-  transaction in its own journal, not a normal startup flag. See docs/313.
-  The combined launcher also accepts `butcher-hero start --recover-crystal`
-  for that same explicit operator-only recovery. It preserves statistics,
-  rejects `--new-run`, and forwards the flag only once; native ownership,
-  10-minute freshness and input limits still apply. An expired/manual panel
-  must not be adopted or closed generically. See docs/334.
-  The specifically authorised Diamond League expiry offer/summary in
-  docs/317 is an exception: the watcher dismisses only those recognised
-  screens before returning to normal collection. Other leagues/layouts
-  require reviewed examples; there is no generic "click any Continue" rule.
-- A known open issue is a Pierce Damage reward collected with an unreadable
-  amount; evidence and current limitations are in `docs/06-nyitott-kerdesek.md`.
-  Do not advertise perfect recognition, every layout, or fully general
-  unattended recovery. Do not run `reconcile` casually to rewrite history.
-- Logs/screenshots grow on disk. Preserve evidence and agree on a retention
-  policy before deleting anything; never automatically wipe the data folder.
-
-For a user-managed update: stop the worker/supervisor first, inspect dirty
-files and preserve them, then `git pull --ff-only`, `make test`, and rebuild
-the release target. Restart only with current user authorization. Do not
-force-pull/reset, overwrite user changes or rebuild over a running release
-binary. During active authorized development, use a separate staging build
-and only a short verified deployment pause (see docs/300 and docs/313).
-
-### 6. Working with an AI and contributing
-
-Suggested prompt after opening/cloning this repository in an AI coding tool:
-
-> Read AGENTS.md's setup guide. Explain what the tool does, check my Mac's
-> prerequisites, and walk me through installation and permissions. Do not
-> start screen capture or click the game until I explicitly ask. Explain
-> No Ads versus geode opening, show me the dashboard, and explain how to stop.
-
-No particular AI vendor or paid AI integration is required by this program.
-When advising, an assistant must inspect the current scripts rather than
-invent flags. Keep the guide and the magyar `docs/` knowledge base current
-with changes to dependencies, permissions, actions, UI or supported commands.
-Do not purchase anything, change global credentials or push to upstream
-merely because a newcomer asks for installation help.
-
-For **external contributors**, fork the repository, work on a feature branch,
-run `make setup` and `make test`, include reviewed screenshot fixtures for
-recognition changes, and submit a PR to `dankhazipeter/butcher-hero`. Push
-only to a remote/branch the contributor has authorized. The dated automatic
-`origin/main` commit/push rule below is the **maintainer's own working
-arrangement**, not authority for another user's AI to push upstream/main.
-The maintainer reviews and merges suitable PRs; the PR's own fresh GitHub
-`Reward tests (macOS)` check must pass. Do not bypass hooks or rewrite fixed
-expected outputs to fit broken code. See `CONTRIBUTING.md` for the PR process.
-
-There are no versioned releases yet; main is evolving. Check back for changes
-and record the tested commit when reporting a bug. No project-wide license
-has been selected in this checkout; do not claim an MIT/Apache license based
-on the separate third-party CountUp license. Do not add a license without
-the owner's choice. This guide does not lift the maintainer's current STOP.
+Fork, feature branch, `make setup`, `make test`, reviewed screenshot fixtures
+for recognition changes, PR to `dankhazipeter/butcher-hero`; the PR's own
+`Reward tests (macOS)` check must pass. Never bypass hooks or rewrite fixed
+expected outputs. The automatic `origin/main` push rule below is the
+maintainer's own arrangement. No project-wide license has been chosen.
 
 ## Aktív — Free + kristálynyitás, 2026-10-31 (313)
 

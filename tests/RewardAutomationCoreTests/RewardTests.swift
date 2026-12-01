@@ -402,7 +402,8 @@ final class RewardTests:XCTestCase {
         let log=root.appendingPathComponent("events.jsonl");try bytes.write(to:log)
         let process=Process(),pipe=Pipe()
         process.executableURL=project.appendingPathComponent(".build/debug/ButcherHeroAutomation")
-        process.currentDirectoryURL=dir;process.arguments=["reconcile","--current-run"];process.standardOutput=pipe
+        // Explicit --root: since 375 the default is the live app journal, which a test must never touch.
+        process.currentDirectoryURL=dir;process.arguments=["reconcile","--current-run","--root",root.path];process.standardOutput=pipe
         try process.run();_=pipe.fileHandleForReading.readDataToEndOfFile();process.waitUntilExit()
         XCTAssertEqual(process.terminationStatus,0)
         let final=try Data(contentsOf:log)

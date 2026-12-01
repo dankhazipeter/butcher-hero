@@ -51,7 +51,6 @@ import RewardAutomationCore
     static func blocker()->String? {
         if !AXIsProcessTrusted() {return L("Hiányzik a Kisegítő lehetőségek engedély (Rendszerbeállítások › Adatvédelem és biztonság › Kisegítő lehetőségek).","Accessibility permission missing (System Settings › Privacy & Security › Accessibility).")}
         if !CGPreflightScreenCaptureAccess() {return L("Hiányzik a képernyőfelvételi engedély (Rendszerbeállítások › Adatvédelem és biztonság › Képernyő- és rendszerhang-felvétel).","Screen Recording permission missing (System Settings › Privacy & Security › Screen & System Audio Recording).")}
-        if LegacyCollector.isRunning {return L("A régi gyűjtő (ButcherHeroAutomation) még fut; előbb azt kell leállítani.","The old collector (ButcherHeroAutomation) is still running; stop it first.")}
         return nil
     }
 
@@ -386,20 +385,5 @@ import RewardAutomationCore
             guard decision == .retry else{throw AppError("Free preclick rejected: \(reason)")}
             try await Task.sleep(nanoseconds:150_000_000)
         }
-    }
-}
-
-/// Detects the old command-line collector so the two never click at the same time.
-enum LegacyCollector {
-    static var isRunning:Bool {
-        let count=proc_listallpids(nil,0)
-        guard count>0 else{return false}
-        var pids=[pid_t](repeating:0,count:Int(count)*2)
-        let filled=proc_listallpids(&pids,Int32(pids.count*MemoryLayout<pid_t>.size))
-        var name=[CChar](repeating:0,count:256)
-        for pid in pids.prefix(Int(max(0,filled))) where pid>0 {
-            if proc_name(pid,&name,UInt32(name.count))>0,String(cString:name)=="ButcherHeroAutoma" || String(cString:name).hasPrefix("ButcherHeroAuto") {return true}
-        }
-        return false
     }
 }

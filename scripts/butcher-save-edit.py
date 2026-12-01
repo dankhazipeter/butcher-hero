@@ -22,6 +22,7 @@ Módok (csak olvasás, ha nincs mód megadva; írás csak a felsorolt módokkal)
     butcher-save-edit.py --copies N          # a --item tárgy példányszáma N-re
     butcher-save-edit.py --item gem_ring --copies +1   # pl. gem_ring +1 példány
     butcher-save-edit.py --set-field crystals.geodes_opened_count +1   # tetszőleges szám-mező
+    butcher-save-edit.py --set-field player.items.gem_ring.copies +1  # tárgy mezője kulcs szerint
     butcher-save-edit.py --set-field user.in_apps_bought_value_in_rewarded +100  # tört mező is
     butcher-save-edit.py --revert            # utolsó biztonsági mentés vissza
     butcher-save-edit.py --revert 20261121-074105-save-edit   # adott mentésből
@@ -30,8 +31,11 @@ Módok (csak olvasás, ha nincs mód megadva; írás csak a felsorolt módokkal)
     butcher-save-edit.py … --secret KULCS    # más hash-kulccsal (új verzió)
 
 Az alapértelmezett tárgy a crystal_jar; a --item bármelyik tárgykulcsra
-átvált (a kulcsok listája: --items). A --set-field pontozott útvonalon
-(szekció.mező[.almező…]) állít bármely int- vagy tört- (float32/64) mezőt —
+átvált (a kulcsok listája: --items). A --set-field a fa-nézet útvonalán
+(szekció.mező[.almező…], tömbindex .3 vagy [3], tárgykulcs pl.
+player.items.gem_ring.copies, pontot tartalmazó kulcs is) állít bármely int- vagy
+tört- (float32/64) mezőt; az útvonalat a Butcher Hero Autoplayer app „Mentés”
+nézete is megmutatja, kész paranccsal —
 tört mezőnél az eredeti kódolást megtartja, tört érték int mezőn hibát ad;
 időbélyeg- és verziószerű neveknél figyelmeztet.
 
@@ -316,11 +320,16 @@ class Save:
         return parts
 
     def resolve_node(self, path):
+        """Mint resolve_node_pos, csak az értékkel."""
+        return self.resolve_node_pos(path)[0]
+
+    def resolve_node_pos(self, path):
         """Útvonal → érték a data-fában. Map-kulcs tartalmazhat pontot (pl.
         currency.balances.soul.common): a leghosszabb egyező kulcsot választja.
         Tömbnél index ([3] vagy .3), map-elemű tömbnél a 'key' mező értéke is
-        (player.items.crystal_jar). Üres útvonal = a teljes data."""
-        value = self.data_sections()
+        (player.items.crystal_jar). Üres útvonal = a teljes data.
+        Visszaad: (érték, kezdő, vég) — a pozíciók a mentés bájtjaiban."""
+        value, vs, ve = MP(self.buf).read(self.data_off)
         parts = self._split_path(path or "")
         walked = []
         i = 0
@@ -333,16 +342,16 @@ class Save:
                     if any(p.startswith("[") for p in parts[i:j]):
                         continue
                     cand = ".".join(parts[i:j])
-                    for k2, v2, *_ in value:
+                    for k2, v2, _ks, _ke, vs2, ve2 in value:
                         if str(k2) == cand:
-                            found = (cand, v2, j)
+                            found = (cand, (v2, vs2, ve2), j)
                             break
                     if found:
                         break
                 if found is None:
                     hint = " (lásd --sections)" if not walked else ""
                     raise ValueError(f"nincs '{part}' a(z) {where} alatt{hint}")
-                cand, value, i = found
+                cand, (value, vs, ve), i = found
                 walked.append(cand)
                 continue
             if isinstance(value, list):
@@ -351,18 +360,18 @@ class Save:
                     n = int(idx)
                     if not -len(value) <= n < len(value):
                         raise ValueError(f"{where}: {n} index kívül esik (0..{len(value) - 1})")
-                    value = value[n][0]
+                    value, vs, ve = value[n]
                     walked.append(f"[{n}]")
                 else:
-                    matches = [e for e, _, _ in value if self._item_label(e) == idx]
+                    matches = [t for t in value if self._item_label(t[0]) == idx]
                     if not matches:
                         raise ValueError(f"{where}: nincs '{idx}' kulcsú elem (és nem index)")
-                    value = matches[0]
+                    value, vs, ve = matches[0]
                     walked.append(idx)
                 i += 1
                 continue
             raise ValueError(f"'{where}' nem bontható tovább (érték: {self._scalar(value)})")
-        return value
+        return value, vs, ve
 
     def dump_section(self, name, max_depth=2, color=False):
         """Útvonal (szekció vagy mélyebb, pl. player.items) olvasható kibontása.
@@ -492,36 +501,16 @@ class Save:
         return rows
 
     def find_field_path(self, path):
-        """Pontozott útvonalú int-mező: 'szekció.mező[.almező…]'.
-
-        Visszaad (érték, kezdő, vég, kód); minden köztes szint map kell legyen.
-        """
-        parts = [p for p in path.split(".") if p]
+        """Szám-mező (int/float) a fa-nézet útvonalán (374/375): szekció.mező[.almező…],
+        tömbindex (.3 vagy [3]), tárgykulcs (player.items.gem_ring.copies), pontot
+        tartalmazó kulcs (currency.balances.soul.common). Visszaad (érték, kezdő, vég, kód)."""
+        parts = self._split_path(path or "")
         if len(parts) < 2:
             raise ValueError("az útvonal legalább szekció.mező legyen (pl. crystals.geodes_opened_count)")
-        entry = None
-        for k, v, ks, ke, vs, ve in self.data_sections():
-            if k == parts[0]:
-                entry = (v, vs, ve)
-                break
-        if entry is None:
-            raise ValueError(f"nincs '{parts[0]}' szekció (lásd --sections)")
-        value, vs, ve = entry
-        walked = [parts[0]]
-        for part in parts[1:]:
-            if not (isinstance(value, list) and value and isinstance(value[0], tuple) and len(value[0]) == 6):
-                raise ValueError(f"'{'.'.join(walked)}' nem map, '{part}' nem kereshető benne")
-            found = None
-            for k2, v2, ks2, ke2, vs2, ve2 in value:
-                if k2 == part:
-                    found = (v2, vs2, ve2)
-                    break
-            if found is None:
-                raise ValueError(f"'{part}' nincs a(z) {'.'.join(walked)} map-ben")
-            value, vs, ve = found
-            walked.append(part)
+        value, vs, ve = self.resolve_node_pos(path)
         if isinstance(value, bool) or not isinstance(value, (int, float)):
-            raise ValueError(f"'{path}' nem szám mező (érték: {self._scalar(value)})")
+            shown = self._summary(value, _painter(False)) if isinstance(value, list) else self._scalar(value)
+            raise ValueError(f"'{path}' nem szám mező (érték: {shown}); csak szám írható")
         return value, vs, ve, self.buf[vs]
 
     def item_fields(self, item_key):

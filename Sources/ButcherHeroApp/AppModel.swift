@@ -7,9 +7,10 @@ import SwiftUI
 /// Ties the collector, the game monitor and the statistics together for the UI.
 @MainActor final class AppModel:ObservableObject {
     let engine=CollectorEngine(),game=GameMonitor(),stats=StatsStore(),diagnostics=DiagnosticsStore(),crystals=CrystalStore()
+    /// Read-only save browser; loads only when its page is opened.
+    let saveTree=SaveTreeStore()
     @Published private(set) var accessibilityGranted=AXIsProcessTrusted()
     @Published private(set) var screenCaptureGranted=CGPreflightScreenCaptureAccess()
-    @Published private(set) var legacyRunning=LegacyCollector.isRunning
     /// No new capture for >10 s while collecting (re-checked by the slow health tick).
     @Published private(set) var captureStale=false
     /// Remembered across launches: if collecting was on, it resumes when the app starts.
@@ -32,7 +33,7 @@ import SwiftUI
             .removeDuplicates().dropFirst()
             .sink{[weak self] _ in self?.objectWillChange.send()}.store(in:&bag)
         game.objectWillChange.sink{[weak self] in self?.objectWillChange.send()}.store(in:&bag)
-        // Slow health tick for things that have no notification (permissions, old CLI, stalls).
+        // Slow health tick for things that have no notification (permissions, stalls).
         timer=Timer.scheduledTimer(withTimeInterval:5,repeats:true){[weak self] _ in Task{@MainActor in self?.tick()}}
         if collectorEnabled {engine.start()}
         tick()
@@ -43,7 +44,6 @@ import SwiftUI
         func update<T:Equatable>(_ path:ReferenceWritableKeyPath<AppModel,T>,_ value:T) {if self[keyPath:path] != value {self[keyPath:path]=value}}
         update(\.accessibilityGranted,AXIsProcessTrusted())
         update(\.screenCaptureGranted,CGPreflightScreenCaptureAccess())
-        update(\.legacyRunning,LegacyCollector.isRunning)
         update(\.captureStale,engine.isRunning && (engine.status.lastCheckedAt.map{Date().timeIntervalSince($0)>10} ?? false))
         // Resume after a permission was granted or the old collector stopped.
         if collectorEnabled && !engine.isRunning && CollectorEngine.blocker()==nil {engine.start()}

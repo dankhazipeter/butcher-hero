@@ -5,7 +5,7 @@ a beküldött PR-ból látszódjon, ha egy korábbi helyes felismerés, átvéte
 szabály vagy statisztikai eredmény elromlik. A PR saját, friss ellenőrzését
 kell sikeresen teljesíteni, nem elegendő a main egy korábbi zöld futása.
 
-macOS14+, Swift5.9+, Python3.10+, Node18+ szükséges. A felismerés Apple
+macOS14+, Swift5.9+, Python3.10+ szükséges (Node már nem: a webes dashboard 375-ben megszűnt). A felismerés Apple
 képi keretrendszereit használja, ezért ez a csomag nem Linuxon fut. Nem kell hozzá elindítani
 a játékot, és a tesztek soha nem kattintanak vagy írnak éles jutalomnaplóba.
 Az aktívFreefelismerés nem AppleVisionOCR: képiFREEsablon az elsődleges,

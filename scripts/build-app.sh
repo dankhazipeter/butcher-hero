@@ -9,6 +9,8 @@ APP_NAME="Butcher Hero Autoplayer"
 BUNDLE_ID="com.dankhazipeter.butcherhero"
 DIST="dist"
 APP="$DIST/$APP_NAME.app"
+# The Save tree page prints "make -C <this checkout> save-field …" commands.
+REPO_XML=$(pwd | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g')
 INSTALL_DIR="$HOME/Applications"
 
 swift build -c release --product ButcherHeroApp
@@ -45,6 +47,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>CFBundleDevelopmentRegion</key><string>hu</string>
+  <key>ButcherHeroRepository</key><string>$REPO_XML</string>
 </dict></plist>
 PLIST
 

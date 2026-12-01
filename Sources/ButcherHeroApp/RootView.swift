@@ -1,18 +1,19 @@
 import SwiftUI
 
 enum Page:String,CaseIterable,Identifiable {
-    case overview,ledger,crystals,diagnostics
+    case overview,ledger,crystals,saveTree,diagnostics
     var id:String {rawValue}
     var title:String {
         switch self {
         case .overview:L("Áttekintés","Overview")
         case .ledger:L("Napló","Ledger")
         case .crystals:L("Kristályok","Crystals")
+        case .saveTree:L("Mentésfa","Save tree")
         case .diagnostics:L("Diagnosztika","Diagnostics")
         }
     }
     var icon:String {
-        switch self {case .overview:"chart.xyaxis.line";case .ledger:"list.bullet.rectangle";case .crystals:"diamond";case .diagnostics:"stethoscope"}
+        switch self {case .overview:"chart.xyaxis.line";case .ledger:"list.bullet.rectangle";case .crystals:"diamond";case .saveTree:"list.bullet.indent";case .diagnostics:"stethoscope"}
     }
 }
 
@@ -42,6 +43,7 @@ struct RootView:View {
                 case .overview:OverviewView(model:model,stats:model.stats)
                 case .ledger:LedgerView(stats:model.stats)
                 case .crystals:CrystalsView(crystals:model.crystals,stats:model.stats)
+                case .saveTree:SaveTreeView(store:model.saveTree)
                 case .diagnostics:DiagnosticsView(model:model,diagnostics:model.diagnostics)
                 }
             }
@@ -51,7 +53,7 @@ struct RootView:View {
         }
         .navigationTitle(page.title)
         .toolbar {
-            if page != .diagnostics {
+            if page != .diagnostics && page != .saveTree {
                 ToolbarItem {RangeMenu(stats:model.stats)}
                 ToolbarItem {
                     Button {confirmNewSession=true} label:{Label(L("Új munkamenet","New session"),systemImage:"arrow.counterclockwise")}
