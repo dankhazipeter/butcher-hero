@@ -92,3 +92,16 @@ alapmappával (az app naplója) a kapu elbukott — és az éles naplón futott 
 írt bele (az utolsó `reward_corrected` 15:44:15Z, a 372-es körből; a mostani futásban nem volt
 javítható tétel). Javítás: a teszt kifejezetten a saját ideiglenes mappáját adja `--root`-tal;
 az elvárások nem változtak. A `stats`-teszt eleve `--log`-ot ad és csak olvas.
+
+## Javítás: a sorokra kattintás ritkán jelölt ki (2026-12-01, user-jelzés)
+
+User: a Mentésfában „20-ból egyszer” sikerült egy sorra kattintva kijelölni és a jobb oldali
+súgót megnyitni. Ok: a sorokon `onTapGesture(count: 2)` (dupla kattintásra nyitás) és teljes
+soros `contentShape` ült; macOS-en a dupla kattintás-felismerő elnyeli a sima kattintásokat,
+így a `List` natív kijelölése csak néha kapta meg őket. Javítás: a sorokról minden
+tap-felismerő lekerült; a nyitó nyíl külön, csak a saját 14 pontját kezelő sima `Button`; a
+dupla kattintás (és Return) a `List` saját elsődleges műveletén
+(`contextMenu(forSelectionType:primaryAction:)`) nyit/csuk, ami a kijelölést nem zavarja;
+új billentyűk: → kinyit, ← becsuk (becsukott elemnél a szülőre lép). Telepítve, az app
+újraindítva. A gyűjtés kapcsolója ekkor már ki volt kapcsolva (`watcher_stopped`
+19:44:49Z, a telepítés előtt; csak kézi kapcsolás állítja) — visszakapcsolásáról a user dönt.

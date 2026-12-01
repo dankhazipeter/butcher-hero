@@ -296,6 +296,14 @@ struct SaveTreeView:View {
             }
         }
         .listStyle(.plain)
+        // Double click (and Return) opens/closes via the List's own primary action. A
+        // tap gesture on the rows used to swallow most single clicks, so selecting a
+        // row only worked about once in twenty tries (user report, 2026-12-01).
+        .contextMenu(forSelectionType:String.self,menu:{_ in}) {ids in
+            for id in ids {if let n=store.index[id] {toggle(n)}}
+        }
+        .onKeyPress(.rightArrow) {setOpen(true)}
+        .onKeyPress(.leftArrow) {setOpen(false)}
         .font(.system(.body,design:.monospaced))
         .overlay {
             if store.loading && store.sections.isEmpty {ProgressView()}
@@ -304,6 +312,17 @@ struct SaveTreeView:View {
     }
 
     private func isOpen(_ n:SaveNode)->Bool {expanded.contains(n.id) || (!query.isEmpty && n.isContainer)}
+
+    /// → opens, ← closes the selected group; ← on a closed node jumps to its parent.
+    private func setOpen(_ open:Bool)->KeyPress.Result {
+        guard let id=selection,let n=store.index[id] else{return .ignored}
+        if n.isContainer && expanded.contains(id) != open {
+            if open {expanded.insert(id)} else {expanded.remove(id)}
+            return .handled
+        }
+        if !open,let up=store.parent[id] {selection=up;return .handled}
+        return .ignored
+    }
 
     private func toggle(_ n:SaveNode) {
         guard n.isContainer else{return}
@@ -345,10 +364,14 @@ private struct SaveRow:View {
             Spacer().frame(width:CGFloat(depth)*16)
             Group {
                 if node.isContainer {
-                    Image(systemName:expanded ? "chevron.down":"chevron.right")
-                        .font(.system(size:10,weight:.bold)).foregroundStyle(Theme.steel)
-                        .frame(width:14,height:14).contentShape(Rectangle())
-                        .onTapGesture(perform:toggle)
+                    // A plain Button: it handles only its own 14 pt, the rest of the row
+                    // keeps the List's native click-to-select.
+                    Button(action:toggle) {
+                        Image(systemName:expanded ? "chevron.down":"chevron.right")
+                            .font(.system(size:10,weight:.bold)).foregroundStyle(Theme.steel)
+                            .frame(width:14,height:14).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
                 } else {Color.clear.frame(width:14,height:14)}
             }
             Text(node.label).fontWeight(.semibold).foregroundStyle(node.label.hasPrefix("[") ? Theme.steel:Color.cyan.opacity(0.9))
@@ -358,8 +381,6 @@ private struct SaveRow:View {
                 .lineLimit(1).truncationMode(.tail)
             Spacer(minLength:0)
         }
-        .contentShape(Rectangle())
-        .onTapGesture(count:2,perform:toggle)
     }
     private var color:Color {
         switch node.kind {
@@ -382,8 +403,8 @@ private struct SaveDetail:View {
             VStack(alignment:.leading,spacing:14) {
                 if let node {selected(node)} else {
                     Text(L("Válassz ki egy mezőt","Select a field")).font(Theme.display(22))
-                    Text(L("Kattints egy sorra: itt látod az útvonalát és — szám mezőnél — a módosító parancsot a Terminálhoz. A nyíl vagy dupla kattintás nyit/csuk.",
-                           "Click a row to see its path and, for a number, the Terminal command that changes it. The arrow or a double click opens/closes."))
+                    Text(L("Kattints egy sorra: itt látod az útvonalát és — szám mezőnél — a módosító parancsot a Terminálhoz. A nyíl, dupla kattintás vagy a → / ← billentyű nyit/csuk.",
+                           "Click a row to see its path and, for a number, the Terminal command that changes it. The arrow, a double click or → / ← opens/closes."))
                         .font(.callout).foregroundStyle(Theme.steel)
                     Button(L("Hogyan módosítok egy értéket?","How do I change a value?")){showHelp=true}
                 }
