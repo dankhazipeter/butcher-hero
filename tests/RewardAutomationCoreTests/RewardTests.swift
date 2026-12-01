@@ -200,6 +200,19 @@ final class RewardTests:XCTestCase {
             XCTAssertFalse(calibrator.contains(check),"Check frames must never become calibration inputs")
         }
     }
+    func testSmashDefense902ZeroOn636Window()throws {
+        // Live 2026-12-01 claim left "?" in the app: 902's 0 was only 0.033 ahead of 9 on a
+        // 636×881 window. Only that 0 is calibrated; the claim's before-frame is a second
+        // frame of the same card, not an independent check.
+        for name in ["smashdef902-zero-calibration","smashdef902-same-claim-before"] {
+            let observed=try RewardVision().observe(try image("docs/references/2026-12-01/\(name).png"))
+            XCTAssertTrue(observed.freeCardVisible,name)
+            XCTAssertEqual(observed.reward?.kind,"smash_defense",name)
+            XCTAssertEqual(observed.reward?.amount,"902",name)
+        }
+        let calibrator=try String(contentsOf:project.appendingPathComponent("tools/build-reward-digit-templates.swift"),encoding:.utf8)
+        XCTAssertFalse(calibrator.contains("smashdef902-same-claim-before"),"Check frames must never become calibration inputs")
+    }
     func testSmallFontNineIsToldFromThreeAndEightByItsCounter()throws {
         // 623×863 Health 19.2K (2026-11-05): the 15 px 9 was only 0.025 ahead of 8, and a new
         // 9 template would have crowded 636's 3. The counter count decides only such near-ties.

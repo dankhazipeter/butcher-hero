@@ -69,6 +69,7 @@
     {"id":"outline-sand-cut-defense867","image":"docs/references/2026-11-09/outline-sand-cut-defense867.png","hud":true,"card":true,"kind":"cutting_defense","amount":"867","note":"2026-11-09 felhasználói képernyőkép esete: homokon fejsze a pajzson, 867; a régi kód badge_shape_missing."},
     {"id":"outline-grass-smash-defense839","image":"docs/references/2026-11-09/outline-grass-smash-defense839.png","hud":true,"card":true,"kind":"smash_defense","amount":"839","note":"1401A735: világos fűn kalapács a pajzson, 839; a régi kód badge_shape_missing."},
     {"id":"outline-stone-cut-defense881","image":"docs/references/2026-11-09/outline-stone-cut-defense881.png","hud":true,"card":true,"kind":"cutting_defense","amount":"881","note":"1D940D5A: világos kövön fejsze a pajzson, 881; a régi kód badge_shape_missing."},
-    {"id":"absent-sand-after-claim","image":"docs/references/2026-11-09/absent-sand-after-claim.png","hud":true,"card":false,"kind":null,"amount":null,"note":"Homokon nincs kártya, csak időzítő: a lazább körvonalküszöb mellett is negatív marad."}
+    {"id":"absent-sand-after-claim","image":"docs/references/2026-11-09/absent-sand-after-claim.png","hud":true,"card":false,"kind":null,"amount":null,"note":"Homokon nincs kártya, csak időzítő: a lazább körvonalküszöb mellett is negatív marad."},
+    {"id":"smashdef902-same-claim-before","image":"docs/references/2026-12-01/smashdef902-same-claim-before.png","hud":true,"card":true,"kind":"smash_defense","amount":"902","note":"2026-12-01, 636×881: a 0 csak 0,033-mal előzte a 9-et, „?” lett. Ugyanazon claim kalibrációs képének párja, nem független ellenőrzés."}
   ]
 }

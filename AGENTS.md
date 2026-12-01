@@ -1,5 +1,14 @@
 # Butcher Hero — aktív projektutasítások
 
+## Smash Defense 902: bizonytalan 0 — 2026-12-01 (372)
+
+User: Smash Defense „?” lett. 636×881-es ablakon a 902 0-ja csak 0,033-mal előzte
+a 9-et (margó 0,035), ezért az olvasó nem tippelt. Csak ez a 0 került a
+kalibrálóba (63→64 glyph, a régiek bájtra azonosak), küszöb/vágás változatlan.
+19 237 kép visszajátszása: csak a claim 3 képe változott nil→902. Reconcile:
+1 reward_corrected (6E311B45 ?→902); a többi 352 „?”-nek már nincs képe.
+Részletek: docs/372.
+
 ## 369-ES REGRESSZIÓ JAVÍTVA; ÉLŐ-ÚT REGRESSZIÓ-TESZT — 2026-11-21 (371)
 
 User teljes napi naplója tisztázta a 370-es TÉVES diagnózist: a játék NEM sérült

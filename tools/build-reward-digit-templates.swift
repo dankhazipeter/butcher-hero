@@ -45,7 +45,11 @@ import ImageIO
             ("../2026-11-04/pierce591-calibration.png","591"),
             // The new 3 left 598's 9 (0.097, reviewed +598 after-frame) only 0.030 ahead of
             // it; this claim's 9 is added, two other 598 claims stay separate checks.
-            ("../2026-11-04/cutdef598-nine-calibration.png","598")]
+            ("../2026-11-04/cutdef598-nine-calibration.png","598"),
+            // 636×881 Smash Defense 902, 2026-12-01: 0 vs 9 (0.134/0.167) missed the margin.
+            // Card reviewed; only its 0 is added. The claim's before-frame is checked, not
+            // calibrated (same card, not independent).
+            ("../2026-12-01/smashdef902-zero-calibration.png","902")]
         var templates=[DigitTemplate]()
         for (name,label) in samples {
             let url=URL(fileURLWithPath:"docs/references/2026-10-30/"+name)
@@ -59,6 +63,7 @@ import ImageIO
                 if name=="../2026-11-04/piercedef633-calibration.png",index != 1 {continue}
                 if name=="../2026-11-04/pierce591-calibration.png",character != "5" {continue}
                 if name=="../2026-11-04/cutdef598-nine-calibration.png",character != "9" {continue}
+                if name=="../2026-12-01/smashdef902-zero-calibration.png",character != "0" {continue}
                 templates.append(.init(character:String(character),aspect:shape.aspect,bits:shape.bits))
             }
         }
