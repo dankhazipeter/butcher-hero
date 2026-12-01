@@ -1,5 +1,15 @@
 # Butcher Hero — aktív projektutasítások
 
+## MENTÉSFA: AUTOMATIKUS FRISSÍTÉS + ÁLLAPOT-ÖSSZEVETÉS — 2026-12-01 (376)
+
+A játék pár másodpercenként menti a game_data.bin-t. A Mentésfa „Automatikus
+frissítés” kapcsolója (alap be) csak látható oldalon, 2 s-onként a fájl mtime-ját
+nézi és háttérben újraolvas (félig írt fájlnál a régi fa marad). „Állapot
+mentése” → memóriában tárolt alap; „Változások (n)” nézet csak a módosult/új/
+eltűnt mezőket mutatja régi→új (+különbség) formában, élőben bővülve. Swift-
+összevetés = Python Save.diff (58/90 valódi mentésen). Csak olvas, gyűjtőtől
+független. Részletek: docs/376.
+
 ## CSAK AZ APP A GYŰJTŐ; RÉGI RENDSZER TÖRÖLVE; MENTÉSFA AZ APPBAN — 2026-12-01 (375)
 
 User: a Butcher Hero Autoplayer appot használja, a régi `make start`-os

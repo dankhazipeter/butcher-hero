@@ -202,35 +202,111 @@ private extension SaveNode {
 }
 
 /// Loads the save on demand, on a utility queue, never touching the collector.
+/// While the page is visible it can follow the file (auto refresh), and it can compare
+/// the current save with a snapshot taken earlier ("save state" → play → compare).
 @MainActor final class SaveTreeStore:ObservableObject {
+    struct Snapshot {let takenAt:Date,savedAt:Date?,values:[String:String]}
+    struct Change {let old:String?,new:String?}
+
     @Published private(set) var sections:[SaveNode]=[]
     @Published private(set) var modified:Date?
     @Published private(set) var count=0
     @Published private(set) var error:String?
     @Published private(set) var loading=false
+    @Published private(set) var snapshot:Snapshot?
+    /// Leaf path → old/new text since the snapshot (new == nil: the field disappeared).
+    @Published private(set) var changes:[String:Change]=[:]
+    @Published var autoRefresh=UserDefaults.standard.object(forKey:"saveTreeAutoRefresh") as? Bool ?? true {
+        didSet {UserDefaults.standard.set(autoRefresh,forKey:"saveTreeAutoRefresh")}
+    }
     private(set) var index:[String:SaveNode]=[:]
     private(set) var parent:[String:String]=[:]
+    /// Containers that hold a change (shown open in the changes-only view).
+    private(set) var changedBranch:Set<String>=[]
+    /// Leaf (and empty container) path → value text of the loaded save.
+    private(set) var values:[String:String]=[:]
+    private var watcher:Timer?
+    private var afterLoad:[()->Void]=[]
 
-    func reload() {
+    func reload(silent:Bool=false,then action:(()->Void)?=nil) {
+        if let action {afterLoad.append(action)}
         guard !loading else{return}
         loading=true
         Task.detached(priority:.utility) {
             let result=Result{try SaveTree.load()}
-            await MainActor.run {[weak self] in
-                guard let self else{return}
-                loading=false
-                switch result {
-                case .success(let loaded):
-                    sections=loaded.sections;modified=loaded.modified;count=loaded.count;error=nil
-                    var index:[String:SaveNode]=[:],parent:[String:String]=[:]
-                    func walk(_ n:SaveNode,_ up:String?) {index[n.id]=n;parent[n.id]=up;n.children.forEach{walk($0,n.id)}}
-                    loaded.sections.forEach{walk($0,nil)}
-                    self.index=index;self.parent=parent
-                case .failure(let failure):
-                    error=failure.localizedDescription
-                }
-            }
+            await MainActor.run {[weak self] in self?.apply(result,silent:silent)}
         }
+    }
+
+    private func apply(_ result:Result<SaveTree.Loaded,Error>,silent:Bool) {
+        loading=false
+        switch result {
+        case .success(let loaded):
+            var index:[String:SaveNode]=[:],parent:[String:String]=[:],values:[String:String]=[:]
+            func walk(_ n:SaveNode,_ up:String?) {
+                index[n.id]=n;parent[n.id]=up
+                if n.children.isEmpty {values[n.id]=n.value}
+                n.children.forEach{walk($0,n.id)}
+            }
+            loaded.sections.forEach{walk($0,nil)}
+            self.index=index;self.parent=parent;self.values=values
+            sections=loaded.sections;modified=loaded.modified;count=loaded.count;error=nil
+            recompute()
+        case .failure(let failure):
+            // A follow-up read can catch the game mid-write: keep the last good tree, retry next tick.
+            if !silent || sections.isEmpty {error=failure.localizedDescription}
+        }
+        let pending=afterLoad;afterLoad=[]
+        pending.forEach{$0()}
+    }
+
+    // MARK: Auto refresh (only while the page is on screen)
+
+    func startWatching() {
+        watcher?.invalidate()
+        watcher=Timer.scheduledTimer(withTimeInterval:2,repeats:true){[weak self] _ in Task{@MainActor in self?.checkFile()}}
+    }
+    func stopWatching() {watcher?.invalidate();watcher=nil}
+
+    private func checkFile() {
+        guard autoRefresh,!loading,
+              let date=(try? FileManager.default.attributesOfItem(atPath:SaveTree.file.path))?[.modificationDate] as? Date,
+              date != modified,
+              Date().timeIntervalSince(date)>0.7   // let the game finish writing
+        else{return}
+        reload(silent:true)
+    }
+
+    // MARK: Snapshot and comparison
+
+    /// Reads the save fresh, then remembers every value as the comparison base.
+    func takeSnapshot() {
+        reload {[weak self] in
+            guard let self,error==nil else{return}
+            snapshot=Snapshot(takenAt:Date(),savedAt:modified,values:values)
+            recompute()
+        }
+    }
+    func clearSnapshot() {snapshot=nil;recompute()}
+
+    private func recompute() {
+        guard let base=snapshot?.values else{changes=[:];changedBranch=[];return}
+        var changes:[String:Change]=[:]
+        for (path,new) in values where base[path] != new {changes[path]=Change(old:base[path],new:new)}
+        for (path,old) in base where values[path]==nil {changes[path]=Change(old:old,new:nil)}
+        var branch:Set<String>=[]
+        for path in changes.keys {
+            var up=index[path] != nil ? parent[path]:nearestExisting(path)
+            while let id=up,branch.insert(id).inserted {up=parent[id]}
+        }
+        self.changes=changes;changedBranch=branch
+    }
+
+    /// For a vanished path, the deepest ancestor that still exists.
+    private func nearestExisting(_ path:String)->String? {
+        var p=path
+        while let dot=p.lastIndex(of:".") {p=String(p[..<dot]);if index[p] != nil {return p}}
+        return nil
     }
 }
 
@@ -242,8 +318,10 @@ struct SaveTreeView:View {
     @State private var selection:String?
     @State private var query=""
     @State private var showHelp=false
+    @State private var onlyChanges=false
 
     private struct Row:Identifiable {let node:SaveNode,depth:Int;var id:String {node.id}}
+    private var comparing:Bool {onlyChanges && store.snapshot != nil}
 
     var body:some View {
         HStack(spacing:0) {
@@ -254,10 +332,16 @@ struct SaveTreeView:View {
             }
             .frame(minWidth:420,maxWidth:.infinity)
             Divider()
-            SaveDetail(node:selection.flatMap{store.index[$0]},showHelp:$showHelp)
+            SaveDetail(node:selection.flatMap{store.index[$0]},
+                       change:selection.flatMap{store.snapshot != nil ? store.changes[$0]:nil},
+                       snapshotAt:store.snapshot?.takenAt,showHelp:$showHelp)
                 .frame(width:380)
         }
-        .onAppear {if store.sections.isEmpty {store.reload()}}
+        .onAppear {
+            if store.sections.isEmpty {store.reload()}
+            store.startWatching()
+        }
+        .onDisappear {store.stopWatching()}
         .sheet(isPresented:$showHelp){SaveHelp(isPresented:$showHelp)}
     }
 
@@ -277,6 +361,32 @@ struct SaveTreeView:View {
                 Button {showHelp=true} label:{Label(L("Súgó","Help"),systemImage:"questionmark.circle")}
             }
             .labelStyle(.iconOnly)
+            HStack(spacing:12) {
+                Toggle(L("Automatikus frissítés","Auto refresh"),isOn:$store.autoRefresh)
+                    .toggleStyle(.switch).controlSize(.small)
+                    .help(L("Amíg ez az oldal látszik, 2 másodpercenként megnézi, mentett-e a játék, és ha igen, újraolvas.",
+                            "While this page is visible, checks every 2 seconds whether the game saved, and re-reads if so."))
+                Spacer(minLength:0)
+                Button {store.takeSnapshot();onlyChanges=true} label:{
+                    Label(store.snapshot == nil ? L("Állapot mentése","Save state"):L("Új állapot","New state"),systemImage:"camera")
+                }
+                .help(L("Megjegyzi a mostani értékeket; utána a Változások nézet csak az azóta módosult mezőket mutatja.",
+                        "Remembers the current values; the Changes view then shows only fields modified since."))
+                if store.snapshot != nil {
+                    Picker("",selection:$onlyChanges) {
+                        Text(L("Teljes fa","Full tree")).tag(false)
+                        Text(L("Változások (\(store.changes.count))","Changes (\(store.changes.count))")).tag(true)
+                    }
+                    .pickerStyle(.segmented).labelsHidden().fixedSize()
+                    Button {store.clearSnapshot();onlyChanges=false} label:{Label(L("Állapot törlése","Clear state"),systemImage:"xmark.circle")}
+                        .labelStyle(.iconOnly).help(L("Az összehasonlítás befejezése","Stop comparing"))
+                }
+            }
+            if let snap=store.snapshot {
+                Text(L("Összehasonlítás alapja: \(Format.dateTime(snap.takenAt)) (a játék akkori mentése: \(snap.savedAt.map(Format.dateTime) ?? "–")).",
+                       "Compared with: \(Format.dateTime(snap.takenAt)) (the game's save then: \(snap.savedAt.map(Format.dateTime) ?? "–"))."))
+                    .font(.caption).foregroundStyle(Theme.steel)
+            }
             if let error=store.error {
                 Notice(icon:"exclamationmark.triangle.fill",tone:.bad,
                        text:L("A mentés nem olvasható: \(error) Ha engedély hiányzik: Rendszerbeállítások › Adatvédelem és biztonság › Teljes lemezhozzáférés › Butcher Hero Autoplayer.",
@@ -288,11 +398,23 @@ struct SaveTreeView:View {
 
     private var tree:some View {
         let rows=visibleRows()
+        let vanished=comparing ? vanishedRows():[]
         return List(selection:$selection) {
             ForEach(rows) {row in
                 SaveRow(node:row.node,depth:row.depth,expanded:isOpen(row.node),
-                        highlight:query.isEmpty ? nil:query) {toggle(row.node)}
+                        change:comparing ? store.changes[row.node.id]:nil) {toggle(row.node)}
                     .tag(row.node.id)
+            }
+            if !vanished.isEmpty {
+                Section(L("Eltűnt mezők (\(vanished.count))","Vanished fields (\(vanished.count))")) {
+                    ForEach(vanished,id:\.self) {path in
+                        HStack(spacing:6) {
+                            Text(path).foregroundStyle(Theme.steel)
+                            Text(store.changes[path]?.old ?? "").strikethrough().foregroundStyle(Theme.steel)
+                        }
+                        .lineLimit(1)
+                    }
+                }
             }
         }
         .listStyle(.plain)
@@ -307,11 +429,19 @@ struct SaveTreeView:View {
         .font(.system(.body,design:.monospaced))
         .overlay {
             if store.loading && store.sections.isEmpty {ProgressView()}
+            else if comparing && rows.isEmpty && vanished.isEmpty {
+                Text(query.isEmpty ? L("Az állapot mentése óta nem változott semmi. Játssz, és a játék következő mentése után itt jelennek meg a módosult mezők.",
+                                       "Nothing changed since the state was saved. Play; changed fields appear here after the game's next save.")
+                                   :L("Nincs találat a változások között","No match among the changes"))
+                    .foregroundStyle(Theme.steel).multilineTextAlignment(.center).padding(30)
+            }
             else if !query.isEmpty && rows.isEmpty {Text(L("Nincs találat","No match")).foregroundStyle(Theme.steel)}
         }
     }
 
-    private func isOpen(_ n:SaveNode)->Bool {expanded.contains(n.id) || (!query.isEmpty && n.isContainer)}
+    private func isOpen(_ n:SaveNode)->Bool {
+        expanded.contains(n.id) || (n.isContainer && (!query.isEmpty || comparing))
+    }
 
     /// → opens, ← closes the selected group; ← on a closed node jumps to its parent.
     private func setOpen(_ open:Bool)->KeyPress.Result {
@@ -329,23 +459,35 @@ struct SaveTreeView:View {
         if expanded.contains(n.id) {expanded.remove(n.id)} else {expanded.insert(n.id)}
     }
 
-    /// Without a query: the expanded tree. With a query: every match plus its ancestors.
+    private func matches(_ n:SaveNode,_ q:String)->Bool {
+        n.path.lowercased().contains(q) || n.label.lowercased().contains(q) ||
+        (!n.isContainer && n.value.lowercased().contains(q)) || (n.itemName?.lowercased().contains(q) ?? false)
+    }
+
+    /// Full tree: the expanded nodes. Query: matches plus ancestors. Changes: only changed
+    /// fields and the groups that hold them, all open (a query narrows them further).
     private func visibleRows()->[Row] {
-        var rows:[Row]=[]
         let q=query.trimmingCharacters(in:.whitespaces).lowercased()
+        if comparing {
+            func walk(_ n:SaveNode,_ d:Int)->[Row] {
+                if store.changes[n.id] != nil {
+                    return q.isEmpty || matches(n,q) ? [Row(node:n,depth:d)]:[]
+                }
+                guard store.changedBranch.contains(n.id) else{return []}
+                let below=n.children.flatMap{walk($0,d+1)}
+                return below.isEmpty ? []:[Row(node:n,depth:d)]+below
+            }
+            return store.sections.flatMap{walk($0,0)}
+        }
+        var rows:[Row]=[]
         if q.isEmpty {
             func walk(_ n:SaveNode,_ d:Int) {rows.append(Row(node:n,depth:d));if expanded.contains(n.id) {n.children.forEach{walk($0,d+1)}}}
             store.sections.forEach{walk($0,0)}
             return rows
         }
-        // keep: nodes that match or have a matching descendant
-        func matches(_ n:SaveNode)->Bool {
-            n.path.lowercased().contains(q) || n.label.lowercased().contains(q) ||
-            (!n.isContainer && n.value.lowercased().contains(q)) || (n.itemName?.lowercased().contains(q) ?? false)
-        }
         func walk(_ n:SaveNode,_ d:Int)->[Row] {
             let below=n.children.flatMap{walk($0,d+1)}
-            if matches(n) {
+            if matches(n,q) {
                 // A matching container shows itself; open it with the arrow (or Expand all) to see inside.
                 return [Row(node:n,depth:d)]+(expanded.contains(n.id) ? n.children.flatMap{all($0,d+1)}:below)
             }
@@ -354,10 +496,17 @@ struct SaveTreeView:View {
         func all(_ n:SaveNode,_ d:Int)->[Row] {[Row(node:n,depth:d)]+n.children.flatMap{all($0,d+1)}}
         return store.sections.flatMap{walk($0,0)}
     }
+
+    /// Fields present in the snapshot but not in the current save.
+    private func vanishedRows()->[String] {
+        let q=query.trimmingCharacters(in:.whitespaces).lowercased()
+        return store.changes.filter{$0.value.new == nil && (q.isEmpty || $0.key.lowercased().contains(q))}.keys.sorted()
+    }
 }
 
 private struct SaveRow:View {
-    let node:SaveNode,depth:Int,expanded:Bool,highlight:String?
+    let node:SaveNode,depth:Int,expanded:Bool
+    var change:SaveTreeStore.Change?=nil
     let toggle:()->Void
     var body:some View {
         HStack(spacing:4) {
@@ -376,9 +525,20 @@ private struct SaveRow:View {
             }
             Text(node.label).fontWeight(.semibold).foregroundStyle(node.label.hasPrefix("[") ? Theme.steel:Color.cyan.opacity(0.9))
             if let name=node.itemName {Text(name).fontWeight(.bold).foregroundStyle(Color.purple)}
-            Text(node.isContainer ? (expanded ? "":node.value):node.value)
-                .foregroundStyle(color)
-                .lineLimit(1).truncationMode(.tail)
+            if let change {
+                if let old=change.old {
+                    Text(old).strikethrough().foregroundStyle(Theme.steel).lineLimit(1)
+                    Image(systemName:"arrow.right").font(.system(size:10,weight:.bold)).foregroundStyle(Theme.steel)
+                } else {
+                    Text(L("új","new")).font(.caption.weight(.heavy)).foregroundStyle(Theme.blood)
+                }
+                Text(node.value).fontWeight(.bold).foregroundStyle(color).lineLimit(1)
+                if let delta=Self.delta(change.old,node.value) {Text(delta).foregroundStyle(Theme.steel).lineLimit(1)}
+            } else {
+                Text(node.isContainer ? (expanded ? "":node.value):node.value)
+                    .foregroundStyle(color)
+                    .lineLimit(1).truncationMode(.tail)
+            }
             Spacer(minLength:0)
         }
     }
@@ -390,11 +550,20 @@ private struct SaveRow:View {
         case .null,.other,.map,.array:Theme.steel
         }
     }
+    /// "(+12)" for two numbers; nil otherwise.
+    static func delta(_ old:String?,_ new:String)->String? {
+        guard let old,let a=Double(old),let b=Double(new),a.isFinite,b.isFinite else{return nil}
+        let d=b-a
+        let text=d == d.rounded() && abs(d)<1e15 ? String(Int64(d)):String(format:"%g",d)
+        return "(\(d>=0 ? "+":"")\(text))"
+    }
 }
 
 /// Right-hand panel: the selected field, and the command that changes it.
 private struct SaveDetail:View {
     let node:SaveNode?
+    var change:SaveTreeStore.Change?=nil
+    var snapshotAt:Date?=nil
     @Binding var showHelp:Bool
     @State private var newValue="+1"
 
@@ -418,6 +587,10 @@ private struct SaveDetail:View {
         Text(node.itemName ?? node.label).font(Theme.display(22)).lineLimit(2)
         field(L("Útvonal","Path"),node.path)
         field(L("Érték","Value"),node.value)
+        if let change,let at=snapshotAt {
+            field(L("Állapotmentéskor (\(Format.dateTime(at)))","At saved state (\(Format.dateTime(at)))"),
+                  change.old ?? L("— (akkor még nem létezett)","— (did not exist then)"))
+        }
         if node.isNumber {
             if let risk=SaveTree.riskNote(node.path) {Notice(icon:"exclamationmark.triangle.fill",tone:.bad,text:risk)}
             VStack(alignment:.leading,spacing:6) {
@@ -529,6 +702,9 @@ private struct SaveHelp:View {
             Divider()
             Text(L("Útvonal: szekció.mező.almező; tárgyak a kulcsukkal (player.items.gem_ring.copies), más tömbelemek indexszel (crystals.slots.0). Csak szám írható; szöveg, igaz/hamis nem.",
                    "Path: section.field.subfield; items by key (player.items.gem_ring.copies), other array elements by index (crystals.slots.0). Only numbers can be written; not text or true/false."))
+                .font(.callout).foregroundStyle(Theme.steel).fixedSize(horizontal:false,vertical:true)
+            Text(L("Változások figyelése: nyomd meg az „Állapot mentése” gombot, csinálj valamit a játékban, és a „Változások” nézet csak az azóta módosult mezőket mutatja (régi → új, különbséggel). Az automatikus frissítés a játék minden mentésekor újraolvas; a játék pár másodpercenként ment.",
+                   "Watching changes: press “Save state”, do something in the game, and the “Changes” view shows only fields modified since (old → new, with the difference). Auto refresh re-reads whenever the game saves; it saves every few seconds."))
                 .font(.callout).foregroundStyle(Theme.steel).fixedSize(horizontal:false,vertical:true)
             Text(L("Minden parancs listája: make (a projektmappában).","All commands: make (in the project folder)."))
                 .font(.callout).foregroundStyle(Theme.steel)
