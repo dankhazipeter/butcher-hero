@@ -30,3 +30,10 @@ képesség-procok nullázása) egyetlen make parancs alá, később bővíthető
   ismétlődés, üres csomag; egy írásban több mező kódolásváltással, tört mező tört marad,
   érintetlen mezők változatlanok; bármely hibás tétel → kivétel kimenet előtt), Makefile-teszt
   a cél alakjára és a `DRY=1` / `BATCH=` változókra.
+
+## Kiegészítés: Crystal Jar a csomagban
+
+User kérésére a csomag 6. sora: `player.items.crystal_jar.ability_counters.
+accessory_crystal_jar_ability_1  2000` — ez pontosan a `make save-jar COUNT=2000` mezője
+(ellenőrizve: a `find_jar_counter` és a fa-útvonal ugyanarra a bájttartományra mutat).
+Próba (`DRY=1`) a valódi mentésen: 6 mező, a Jar 0 → 2000; írás nem történt.
