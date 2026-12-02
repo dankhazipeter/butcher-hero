@@ -11,3 +11,5 @@ daily_procs.counts.weapon_cut_mythic_ability_1          0
 daily_procs.counts.weapon_pierce_mythic_ability_1       0
 # Crystal Jar lélekszámláló (= make save-jar COUNT=2000)
 player.items.crystal_jar.ability_counters.accessory_crystal_jar_ability_1  2000
+# Gemek (= make save-field FIELD=player.gems COUNT=+4000)
+player.gems  +4000

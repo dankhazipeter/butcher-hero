@@ -37,3 +37,11 @@ nyúlni!”
   rossz típusú érték a csomagban is hiba.
 - Élő próba (`make save-batch DRY=1`, csak olvasás): 5 mező íródna (4 napi proc → 0,
   Jar 0 → 2000), `weapon_pierce_mythic_ability_1` átugorva. A mentésbe nem írtunk.
+
+## Bővítés: gemek (2026-12-02, user-kérés)
+
+A napi-procok csomag új sora: `player.gems +4000` (= `make save-field FIELD=player.gems
+COUNT=+4000`). A mező tört (float, 5405.0 a próbakor); a `+4000` relatív, ezért a csomag
+**minden futáskor** 4000-rel növeli. Próba: 5405.0 → 9405.0; a többi hat mező már a
+célértéken állt (a user közben lefuttatta a csomagot; a pierce-számláló ekkor már létezett,
+0-val).
