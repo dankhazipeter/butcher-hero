@@ -236,6 +236,11 @@ def str_content_offset(buf, value_start):
 
 # ------------------------------ Mentés-elemzés ------------------------------
 
+
+class MissingPath(ValueError):
+    """Az útvonal (vagy egy szülője) nem létezik a mentésben — pl. egy napi számláló,
+    amit a játék még nem hozott létre. A csomag (save-batch) ezt átugorja (378)."""
+
 class Save:
     def __init__(self, buf):
         self.buf = buf
@@ -351,7 +356,7 @@ class Save:
                         break
                 if found is None:
                     hint = " (lásd --sections)" if not walked else ""
-                    raise ValueError(f"nincs '{part}' a(z) {where} alatt{hint}")
+                    raise MissingPath(f"nincs '{part}' a(z) {where} alatt{hint}")
                 cand, (value, vs, ve), i = found
                 walked.append(cand)
                 continue
@@ -360,13 +365,13 @@ class Save:
                 if idx.lstrip("-").isdigit():
                     n = int(idx)
                     if not -len(value) <= n < len(value):
-                        raise ValueError(f"{where}: {n} index kívül esik (0..{len(value) - 1})")
+                        raise MissingPath(f"{where}: {n} index kívül esik (0..{len(value) - 1})")
                     value, vs, ve = value[n]
                     walked.append(f"[{n}]")
                 else:
                     matches = [t for t in value if self._item_label(t[0]) == idx]
                     if not matches:
-                        raise ValueError(f"{where}: nincs '{idx}' kulcsú elem (és nem index)")
+                        raise MissingPath(f"{where}: nincs '{idx}' kulcsú elem (és nem index)")
                     value, vs, ve = matches[0]
                     walked.append(idx)
                 i += 1
@@ -706,13 +711,21 @@ def parse_batch(text):
     return edits
 
 
-def apply_field_edits(buf, edits):
+def apply_field_edits(buf, edits, skipped=None):
     """Több szám-mező módosítása EGY lépésben (377). Mezőnként újraolvas, mert egy
     kódolásváltás eltolja a későbbi pozíciókat; bármely hiba esetén kivételt dob, mielőtt
-    bármit írnánk. Visszaad: (kész fájl, új hash, [(útvonal, régi, új)])."""
+    bármit írnánk. Ha `skipped` egy lista, a mentésben nem létező mezőt (MissingPath)
+    nem hibának veszi: (útvonal, ok) kerül bele, és a mező érintetlen marad (378).
+    Visszaad: (kész fájl, új hash, [(útvonal, régi, új)])."""
     rows = []
     for path, spec in edits:
-        value, vs, ve, _ = Save(buf).find_field_path(path)
+        try:
+            value, vs, ve, _ = Save(buf).find_field_path(path)
+        except MissingPath as err:
+            if skipped is None:
+                raise
+            skipped.append((path, str(err)))
+            continue
         new_value = resolve_value(value, spec)
         buf = patch_value(buf, vs, ve, new_value)
         rows.append((path, value, new_value))
@@ -864,14 +877,21 @@ def cmd_batch(batch_path, dry_run=False):
         note = risky_note(edit_path)
         if note:
             print(f"FIGYELEM ({edit_path}): {note}")
+    skipped = []
     try:
-        out, new_hash, rows = apply_field_edits(buf, edits)
+        out, new_hash, rows = apply_field_edits(buf, edits, skipped)
     except ValueError as err:
         die(f"semmi nem íródott: {err}")
-    print(f"Csomag: {os.path.basename(batch_path)} — {len(rows)} mező")
+    print(f"Csomag: {os.path.basename(batch_path)} — {len(rows)} mező"
+          + (f", {len(skipped)} átugorva" if skipped else ""))
     for edit_path, old, new in rows:
         mark = "" if old != new else "  (változatlan)"
         print(f"  {edit_path}: {old} -> {new}{mark}")
+    for edit_path, reason in skipped:
+        print(f"  {edit_path}: átugorva — {reason}")
+    if not any(old != new or type(old) is not type(new) for _, old, new in rows):
+        print("Nincs mit módosítani: semmi nem íródott.")
+        return
     if dry_run:
         print("Próba (--dry-run): semmi nem íródott.")
         return

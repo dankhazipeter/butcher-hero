@@ -605,6 +605,28 @@ class BatchEditTests(unittest.TestCase):
             with self.assertRaises(ValueError, msg=bad):
                 bse.apply_field_edits(self.buf, [("events.soul.common", "0"), bad])
 
+    def test_missing_fields_are_skipped_and_left_alone(self):
+        """378: a mentésben nem létező mező (kulcs, szülő, tárgykulcs, index) a csomagban
+        átugorható; a többi mező íródik, más hiba továbbra is megállít."""
+        missing = [("events.nincs_ilyen", "0"), ("nincs_szekcio.mezo", "0"),
+                   ("player.items.nincs_targy.copies", "0"), ("player.items.99.copies", "0")]
+        skipped = []
+        out, _, rows = bse.apply_field_edits(
+            self.buf, [("events.soul.common", "0")] + missing, skipped)
+        self.assertEqual([p for p, _ in skipped], [p for p, _ in missing])
+        self.assertEqual(rows, [("events.soul.common", 7, 0)])
+        final = bse.Save(out)
+        self.assertTrue(final.is_valid())
+        self.assertEqual(final.resolve_node("events.soul.common"), 0)
+        self.assertEqual(final.find_item_int("gem_ring", "copies")[0], 1)
+        # skipped lista nélkül a hiányzó mező továbbra is hiba (save-field viselkedése)
+        with self.assertRaises(bse.MissingPath):
+            bse.apply_field_edits(self.buf, missing[:1])
+        # nem hiányzó, hanem hibás cél (nem szám, rossz típus) a csomagban is megállít
+        for bad in (("player.items.gem_ring.key", "0"), ("player.items.gem_ring.copies", "+0.5")):
+            with self.assertRaises(ValueError, msg=bad):
+                bse.apply_field_edits(self.buf, [bad], [])
+
 
 if __name__ == "__main__":
     unittest.main()

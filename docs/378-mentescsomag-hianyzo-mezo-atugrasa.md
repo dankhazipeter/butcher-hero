@@ -1,0 +1,39 @@
+# Mentéscsomag: nem létező mező átugrása
+
+2026-12-02. A felhasználó élesben futtatta a 377-es `make save-batch`-et (napi-procok), és az
+elbukott:
+
+```
+HIBA: semmi nem íródott: nincs 'weapon_pierce_mythic_ability_1' a(z) daily_procs.counts alatt
+```
+
+A `daily_procs.counts` csak azokat a számlálókat tartalmazza, amelyeket a játék éppen tárol;
+a pierce-fegyver számlálója ekkor hiányzott (a 377-es próbafuttatáskor még megvolt, 3316-tal).
+Kérés: „ha egy érték nem létezik, azt ugorjuk át és ne legyen hiba. Akkor ahhoz nem kell
+nyúlni!”
+
+## Változás (`scripts/butcher-save-edit.py`)
+
+- Új `MissingPath` kivétel (a `ValueError` alosztálya). A `resolve_node_pos` ezt dobja, ha
+  egy map-kulcs (a mező vagy bármelyik szülője), egy tárgykulcs vagy egy tömbindex nem
+  létezik. A „skalár nem bontható tovább” hiba marad sima `ValueError`, mert az elírt vagy
+  rossz útvonalat jelez, nem hiányzó számlálót.
+- `apply_field_edits(buf, edits, skipped=None)`: ha a `skipped` lista meg van adva, a
+  hiányzó mezőt beleírja (útvonal, ok), és a mezőhöz nem nyúl. A többi mező ugyanúgy egy
+  írással, egy backuppal módosul. `skipped` nélkül (más hívók) a hiány továbbra is hiba.
+- `--batch` kimenete: `Csomag: … — 5 mező, 1 átugorva`, majd mezőnként `régi -> új`, és a
+  hiányzóknál `átugorva — nincs '…' a(z) … alatt`.
+- Más hiba (nem szám mező, tört érték egész mezőn, érvénytelen érték) továbbra is az egész
+  csomagot megállítja, semmi nem íródik.
+- Ha egyik mező sem változna (minden hiányzik, vagy már a célértéken áll), a parancs ezt
+  kiírja, és nem ír és nem készít backupot.
+- A `make save-field` (egyetlen mező) viselkedése nem változott: ott a nem létező mező hiba.
+
+## Ellenőrzés
+
+- Új teszt (`test_missing_fields_are_skipped_and_left_alone`): hiányzó kulcs, hiányzó
+  szekció, ismeretlen tárgykulcs és indexhatár mind átugorva, a létező mező íródik, a
+  mentés érvényes, más mező érintetlen. `skipped` nélkül `MissingPath`. Nem szám cél és
+  rossz típusú érték a csomagban is hiba.
+- Élő próba (`make save-batch DRY=1`, csak olvasás): 5 mező íródna (4 napi proc → 0,
+  Jar 0 → 2000), `weapon_pierce_mythic_ability_1` átugorva. A mentésbe nem írtunk.

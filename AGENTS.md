@@ -1,5 +1,16 @@
 # Butcher Hero — aktív projektutasítások
 
+## MENTÉSCSOMAG: NEM LÉTEZŐ MEZŐ ÁTUGRÁSA — 2026-12-02 (378)
+
+User élő `make save-batch`-je elbukott: a daily_procs.counts alatt nem volt
+weapon_pierce_mythic_ability_1 (a játék nem minden napi számlálót tárol). Kérés:
+nem létező mezőt ugorjunk át, ne legyen hiba. Most a resolve_node_pos hiányzó
+kulcs/szülő/tárgykulcs/index esetén MissingPath-et (ValueError-alosztály) dob; a
+csomag ezt „átugorva” sorként kiírja, a többi mező íródik. Más hiba (nem szám
+mező, rossz típus/érték) továbbra is mindent megállít; ha nincs valódi
+változás, nincs írás/backup. A save-field viselkedése változatlan (hiba).
+Részletek: docs/378.
+
 ## MENTÉSCSOMAG: TÖBB MEZŐ EGY ÍRÁSSAL (make save-batch) — 2026-12-01 (377)
 
 User-kérés: rendszeres save-field-ek egy parancs alá. save-batches/<BATCH>.txt

@@ -2,6 +2,7 @@
 
 ## Aktuális: Free-gyűjtés és képi javítás, 2026-10-30–31
 
+- [Mentéscsomag: nem létező mező átugrása](378-mentescsomag-hianyzo-mezo-atugrasa.md)
 - [Mentéscsomag: több mező egy írással (make save-batch)](377-mentescsomag-tobb-mezo-egy-irassal.md)
 - [Mentésfa: automatikus frissítés és állapot-összevetés](376-mentesfa-automatikus-frissites-es-allapot-osszevetes.md)
 - [Csak az app a gyűjtő; régi rendszer törölve; Mentésfa az appban](375-regi-gyujto-torlese-es-mentesfa-az-appban.md)
