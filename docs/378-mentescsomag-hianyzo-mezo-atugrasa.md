@@ -45,3 +45,10 @@ COUNT=+4000`). A mező tört (float, 5405.0 a próbakor); a `+4000` relatív, ez
 **minden futáskor** 4000-rel növeli. Próba: 5405.0 → 9405.0; a többi hat mező már a
 célértéken állt (a user közben lefuttatta a csomagot; a pierce-számláló ekkor már létezett,
 0-val).
+
+## Bővítés: mitikus fegyverek példányszáma (2026-12-22, user-kérés)
+
+Három új sor a napi-procok csomagban: `player.items.mythic_axe.copies`,
+`player.items.mythic_hammer.copies` és `player.items.mythic_knife.copies`, mind `0`
+(= `make save-field FIELD=player.items.<tárgy>.copies COUNT=0`). Próba: axe 0 → 0, hammer
+0 → 0, knife 1 → 0; a csomag így 10 mezőt kezel. A mentésbe nem írtunk.

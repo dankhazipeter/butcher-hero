@@ -13,3 +13,7 @@ daily_procs.counts.weapon_pierce_mythic_ability_1       0
 player.items.crystal_jar.ability_counters.accessory_crystal_jar_ability_1  2000
 # Gemek (= make save-field FIELD=player.gems COUNT=+4000)
 player.gems  +4000
+# Mitikus fegyverek példányszáma nullára (= make save-field FIELD=player.items.<tárgy>.copies COUNT=0)
+player.items.mythic_axe.copies     0
+player.items.mythic_hammer.copies  0
+player.items.mythic_knife.copies   0
