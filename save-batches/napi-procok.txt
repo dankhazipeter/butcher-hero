@@ -17,3 +17,6 @@ player.gems  +4000
 player.items.mythic_axe.copies     0
 player.items.mythic_hammer.copies  0
 player.items.mythic_knife.copies   0
+# Kristályok: garantált enchant számlálója és a geodék száma
+crystals.guarantee_enchant_progress  99
+currency.balances.crystal.geodes     200

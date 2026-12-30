@@ -52,3 +52,11 @@ Három új sor a napi-procok csomagban: `player.items.mythic_axe.copies`,
 `player.items.mythic_hammer.copies` és `player.items.mythic_knife.copies`, mind `0`
 (= `make save-field FIELD=player.items.<tárgy>.copies COUNT=0`). Próba: axe 0 → 0, hammer
 0 → 0, knife 1 → 0; a csomag így 10 mezőt kezel. A mentésbe nem írtunk.
+
+## Bővítés: kristály-mezők (2026-12-30, user-kérés)
+
+Két új sor a napi-procok csomagban: `crystals.guarantee_enchant_progress 99` és
+`currency.balances.crystal.geodes 200` (mindkettő fix érték). Próba: a
+`guarantee_enchant_progress` 102 → 99 (a próbakor a célérték fölött állt, tehát csökkenne),
+a geodék 200.0 → 200.0. A csomag 12 sort kezel; négy napi proc ekkor nem létezett a
+mentésben, ezeket átugorta. A mentésbe nem írtunk.
