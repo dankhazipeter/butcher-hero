@@ -20,3 +20,5 @@ player.items.mythic_knife.copies   0
 # Kristályok: garantált enchant számlálója és a geodék száma
 crystals.guarantee_enchant_progress  99
 currency.balances.crystal.geodes     200
+# Enchantment stone-ok (= make save-field FIELD=currency.balances.crystal.enchantment_stones COUNT=+5)
+currency.balances.crystal.enchantment_stones  +5

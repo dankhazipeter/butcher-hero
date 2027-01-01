@@ -60,3 +60,11 @@ Két új sor a napi-procok csomagban: `crystals.guarantee_enchant_progress 99` �
 `guarantee_enchant_progress` 102 → 99 (a próbakor a célérték fölött állt, tehát csökkenne),
 a geodék 200.0 → 200.0. A csomag 12 sort kezel; négy napi proc ekkor nem létezett a
 mentésben, ezeket átugorta. A mentésbe nem írtunk.
+
+## Bővítés: enchantment stone-ok (2027-01-01, user-kérés)
+
+Új sor a napi-procok csomagban: `currency.balances.crystal.enchantment_stones +5`
+(= `make save-field FIELD=currency.balances.crystal.enchantment_stones COUNT=+5`). Relatív
+érték, ezért a csomag **minden futáskor** 5-tel növeli. Próba: 0.0 → 5.0; mind a 13 mező
+létezett, átugrott nem volt. A `guarantee_enchant_progress` fix 99 marad akkor is, ha ez
+csökkentés (a user megerősítette). A mentésbe nem írtunk.
